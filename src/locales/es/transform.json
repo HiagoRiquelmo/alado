@@ -1,0 +1,21 @@
+{
+  "noImage": "Ninguna imagen elegida",
+  "chosenImage": "Imagen elegida",
+  "stageLabel": "Vista previa: arrastra para mover, usa la rueda del ratón para acercar o alejar",
+  "stageHint": "Arrastra para mover · la rueda del ratón acerca o aleja · tira de los bordes para estirar · el punto de arriba gira",
+  "rotateKnob": "Arrastra para girar (se ajusta a 0°, 45°, 90°…; mantén Shift para girar libremente)",
+  "stretchEdgeX": "Tira para estirar el ancho",
+  "stretchEdgeY": "Tira para estirar el alto",
+  "stretchX": "Estirar ancho",
+  "stretchXHint": "Estira o encoge la imagen a lo ancho",
+  "stretchY": "Estirar alto",
+  "stretchYHint": "Estira o encoge la imagen a lo alto",
+  "rotate": "Girar",
+  "rotateHint": "Gira la imagen en cualquier ángulo",
+  "rotate90": "Girar 90°",
+  "rotate90Hint": "Gira la imagen 90° más",
+  "center": "Centrar",
+  "centerHint": "Devuelve la imagen al centro de la pantalla",
+  "reset": "Restablecer",
+  "resetHint": "Deshace el estirado, el giro y el desplazamiento"
+}

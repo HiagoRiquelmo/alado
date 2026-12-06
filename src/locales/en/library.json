@@ -1,0 +1,64 @@
+{
+  "title": "Library",
+  "filter.animated": "Animated",
+  "filter.image": "Images",
+  "kind.video": "Video",
+  "kind.animated": "Animated image",
+  "kind.image": "Image",
+  "storage": {
+    "one": "{n} file · {size}",
+    "other": "{n} files · {size}"
+  },
+  "storageHint": "Space used by the Alado library. Files are copies: deleting or moving the original doesn't affect the app.",
+  "openFolder": "Open the library folder",
+  "added": {
+    "one": "{n} file added to the library",
+    "other": "{n} files added to the library"
+  },
+  "duplicates": {
+    "one": "{n} was already in the library",
+    "other": "{n} were already in the library"
+  },
+  "skipped": {
+    "one": "{n} couldn't be added (unsupported format or unreadable file)",
+    "other": "{n} couldn't be added (unsupported format or unreadable file)"
+  },
+  "importing": "Adding to the library…",
+  "removeTitle": "Delete from library",
+  "removeText": "Delete \"{name}\" from the Alado library? The copy stored in the app is deleted (the original file, if it still exists, isn't touched).",
+  "inUseTitle": "File in use",
+  "inUseText": "This file is in use {where}. Delete it anyway? It will be turned off.",
+  "usedBy.wallpaper": "as the wallpaper",
+  "usedBy.cooler": "on the liquid cooler screen",
+  "and": " and ",
+  "removeAnyway": "Delete anyway",
+  "removeFailed": "Couldn't delete the file",
+  "removed": "Deleted from the library",
+  "removeMenu": "Delete…",
+  "badgeWallpaper": "On the desktop",
+  "badgeCooler": "On the cooler",
+  "useWallpaper": "Use as wallpaper",
+  "useCooler": "Show on the liquid cooler",
+  "coolerSet": "Image sent to the liquid cooler screen",
+  "renameTitle": "Rename",
+  "moveToCooler": "Move to Liquid Cooler",
+  "movedToCooler": "Moved to the Liquid Cooler tab",
+  "moveToWallpaper": "Move to Wallpaper",
+  "movedToWallpaper": "Moved to the Wallpaper tab",
+  "emptyTitle": "The library is empty",
+  "search": "Search…",
+  "nothingFound": "Nothing found.",
+  "rename": "Rename…",
+  "addFiles": "Add to library",
+  "starterTitle": "Ready to install",
+  "starterInstalling": "Installing…",
+  "starterInstalled": "{name} installed — ready to use",
+  "starterRemove": "Delete from app",
+  "starterRemoveText": "Delete \"{name}\" from Alado? It disappears from \"To install\" and the file that came with the app is deleted; an app update will not bring it back. You can undo this in the library ⋯ menu, under \"Restore deleted\".",
+  "starterRemoved": "\"{name}\" deleted from the app",
+  "restoreRemoved": "Restore deleted ({n})",
+  "restored": {
+    "one": "{n} item restored. Files already deleted come back with the next Alado update.",
+    "other": "{n} items restored. Files already deleted come back with the next Alado update."
+  }
+}

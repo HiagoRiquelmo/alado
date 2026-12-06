@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Alado — iluminação RGB open source para Windows</title>
+<meta name="description" content="Alado: app open source de iluminação RGB para Windows. Baixe, use, e faça a sua própria versão." />
+<meta property="og:title" content="Alado — iluminação RGB open source para Windows" />
+<meta property="og:description" content="App open source de iluminação RGB para Windows. Baixe, use, e faça a sua própria versão." />
+<meta property="og:image" content="img/iluminacao.png" />
+<meta property="og:type" content="website" />
+<link rel="icon" href="img/icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0A0A0C;
+    --ink:#E4E4E1;
+    --ink-2:#A3A6AE;
+    --ink-3:#6F737C;
+    --on-ink:#08090B;
+    --line:#ffffff17;
+    --line-2:#ffffff2e;
+    --max:1040px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif;font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  img{display:block;max-width:100%}
+  a{color:inherit;text-decoration:none}
+  ::selection{background:var(--ink);color:var(--on-ink)}
+  .wrap{width:min(var(--max),calc(100% - 48px));margin-inline:auto}
+  .micro{font-size:11px;text-transform:uppercase;letter-spacing:.22em;font-weight:600;color:var(--ink-3)}
+  u{text-underline-offset:3px}
+
+  header .wrap{display:flex;align-items:center;justify-content:space-between;height:72px}
+  .brand{display:flex;align-items:center;gap:11px;font-weight:600;letter-spacing:.16em;font-size:13px}
+  .brand img{width:28px;height:28px;border-radius:8px}
+  header nav{display:flex;gap:28px}
+  header nav a{font-size:11px;text-transform:uppercase;letter-spacing:.2em;font-weight:600;color:var(--ink-2);transition:color .2s}
+  header nav a:hover{color:var(--ink)}
+
+  .hero{padding:72px 0 88px;text-align:center}
+  h1{font-family:Anton,Impact,sans-serif;font-weight:400;text-transform:uppercase;font-size:clamp(56px,10vw,120px);line-height:1;letter-spacing:-.01em}
+  .lead{max-width:44ch;margin:22px auto 0;color:var(--ink-2)}
+  .actions{display:flex;justify-content:center;gap:12px;margin-top:34px;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;gap:10px;padding:15px 26px;border-radius:999px;font-size:11px;text-transform:uppercase;letter-spacing:.2em;font-weight:600;border:1px solid var(--line-2);transition:background .2s,color .2s,border-color .2s}
+  .btn:hover{background:#ffffff10}
+  .btn.solid{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+  .btn.solid:hover{background:#fff}
+  .btn svg{width:14px;height:14px}
+  .shot{margin-top:64px;border-radius:16px;overflow:hidden;border:1px solid var(--line-2);box-shadow:0 40px 90px -50px #000}
+
+  section{padding:72px 0;border-top:1px solid var(--line)}
+  h2{font-family:Anton,Impact,sans-serif;font-weight:400;text-transform:uppercase;font-size:clamp(32px,4.4vw,52px);line-height:1}
+  .grid{display:grid;grid-template-columns:1fr 1.4fr;gap:56px}
+  .list{list-style:none}
+  .list li{padding:14px 0;border-bottom:1px solid var(--line);color:var(--ink-2)}
+  .list li:first-child{padding-top:0}
+  .list b{color:var(--ink);font-weight:500}
+  p.text{color:var(--ink-2)}
+  p.small{font-size:13px;color:var(--ink-3)}
+  p.small a,p.text a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+  code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;color:var(--ink)}
+  .stack{display:flex;flex-direction:column;gap:18px}
+
+  .rx{align-items:start;display:grid;grid-template-columns:1.1fr .9fr;gap:40px;margin-top:22px;padding:44px;border:1px solid var(--line-2);border-radius:20px;background:#0E0F12}
+  .rxlist{list-style:none;margin-top:22px}
+  .rxlist li{padding:11px 0;border-top:1px solid var(--line);color:var(--ink-2);font-size:14.5px}
+  .rxshot{margin-top:26px;width:100%;max-width:380px;border-radius:10px;border:1px solid var(--line);opacity:.8}
+  .rxcard{display:flex;flex-direction:column;gap:18px;padding:26px;border:1px solid var(--line);border-radius:16px;background:#0A0A0C}
+  .rxcard .who{display:flex;align-items:center;gap:12px}
+  .avatar{width:38px;height:38px;border-radius:50%;background:#1b1d22;display:grid;place-items:center;font-weight:700;font-size:12px}
+
+  footer{border-top:1px solid var(--line);padding:36px 0 44px}
+  footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-3)}
+  footer a{color:var(--ink-2)}
+  footer a:hover{color:var(--ink)}
+  footer .links{display:flex;gap:22px;flex-wrap:wrap}
+
+  @media (max-width:760px){
+    .grid{grid-template-columns:1fr;gap:28px}
+    .rx{grid-template-columns:1fr;padding:28px 22px}
+    header nav{display:none}
+    .hero{padding:40px 0 64px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="img/icon.png" alt=""><span>ALADO</span></a>
+    <nav>
+      <a href="#baixar">Baixar</a>
+      <a href="#resetexplode">ResetExplode</a>
+      <a href="https://github.com/HiagoRiquelmo/alado">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="wrap">
+      <h1>Alado</h1>
+      <p class="lead">Iluminação RGB para Windows. Open source, leve, sem conta e sem nuvem.</p>
+      <div class="actions">
+        <a class="btn solid" href="#baixar">Baixar
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12M6 10l6 6 6-6M5 20h14"/></svg>
+        </a>
+        <a class="btn" href="https://github.com/HiagoRiquelmo/alado">Código-fonte</a>
+      </div>
+      <figure class="shot"><img src="img/iluminacao.png" alt="Tela de Iluminação do Alado" /></figure>
+    </div>
+  </div>
+
+  <section id="baixar">
+    <div class="wrap grid">
+      <h2>Baixar</h2>
+      <div class="stack">
+        <p class="text">Versão 26.12.15 para Windows 10/11 (x64), cerca de 222 MB. Licença MIT.</p>
+        <div class="actions" style="justify-content:flex-start;margin-top:0">
+          <a class="btn solid" href="https://github.com/HiagoRiquelmo/alado/releases/latest/download/Alado-Setup-26.12.15.exe">Instalador
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12M6 10l6 6 6-6M5 20h14"/></svg>
+          </a>
+          <a class="btn" href="https://github.com/HiagoRiquelmo/alado/releases/latest">Notas da versão</a>
+        </div>
+        <p class="small">O instalador não tem assinatura digital, então o SmartScreen pode avisar. Clique em Mais informações e depois em Executar assim mesmo.</p>
+        <p class="small">Quer a sua própria versão? Clone o <a href="https://github.com/HiagoRiquelmo/alado">repositório</a>, rode <code>npm install</code> e <code>npm run dist</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap grid">
+      <h2>O que faz</h2>
+      <ul class="list">
+        <li><b>Efeitos animados</b> — um efeito é só um arquivo HTML, fácil de criar e trocar.</li>
+        <li><b>Ambiente da Tela</b> — os LEDs copiam as cores do monitor.</li>
+        <li><b>Música</b> — o brilho e as cores seguem o som do PC.</li>
+        <li><b>Papel de parede animado</b> e tela do watercooler.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="resetexplode">
+    <div class="wrap">
+      <p class="micro">Um bom par para o Alado</p>
+      <div class="rx">
+        <div>
+          <h2>ResetExplode</h2>
+          <p class="text" style="margin-top:18px">Um aplicativo de diagnóstico e otimização para Windows. Enquanto o Alado cuida da luz do seu setup, o ResetExplode cuida do computador por dentro.</p>
+          <ul class="rxlist">
+            <li>Sensores de CPU e GPU em tempo real</li>
+            <li>Benchmarks, inclusive de ray tracing</li>
+            <li>Limpeza, drivers e ferramentas de inicialização</li>
+            <li>Overlay personalizável para jogos</li>
+          </ul>
+          <img class="rxshot" src="img/resetexplode.png" alt="Tela Visão geral do ResetExplode" loading="lazy" />
+        </div>
+        <div class="rxcard">
+          <div class="who"><span class="avatar">GR</span><div><b>Criado por Gustavo Reset</b><span class="micro" style="display:block;margin-top:2px">Licença MIT</span></div></div>
+          <p class="small">Não é um projeto meu: todo o crédito é do Gustavo. Se puder, baixe pelo link original, assim ele recebe as estatísticas de download e a sua estrela no GitHub.</p>
+          <div class="stack" style="gap:10px">
+            <a class="btn solid" href="https://github.com/GustavoReset/ResetExplode/releases/tag/latest" style="justify-content:center">Baixar na página original ↗</a>
+            <a class="btn" href="https://github.com/GustavoReset/ResetExplode" style="justify-content:center">Repositório do autor ↗</a>
+            <a class="btn" href="https://github.com/HiagoRiquelmo/resetexplode/releases/latest" style="justify-content:center">Baixar pelo espelho (188 MB)</a>
+          </div>
+          <p class="small" style="font-size:11.5px">O espelho é idêntico ao oficial. SHA256 <code style="word-break:break-all">8574b93e81f5e4d9dfb80aca7d8bc7719a025d733dcae0248a2086f98bfa1e33</code></p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Hiago Riquelmo · MIT</span>
+    <div class="links">
+      <a href="https://github.com/HiagoRiquelmo/alado">GitHub</a>
+      <a href="https://github.com/HiagoRiquelmo/alado/blob/main/README.md">Guia</a>
+      <a href="https://github.com/GustavoReset/ResetExplode">Créditos: Gustavo Reset</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

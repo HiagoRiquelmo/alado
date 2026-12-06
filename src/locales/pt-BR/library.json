@@ -1,0 +1,64 @@
+{
+  "title": "Biblioteca",
+  "filter.animated": "Animadas",
+  "filter.image": "Imagens",
+  "kind.video": "Vídeo",
+  "kind.animated": "Imagem animada",
+  "kind.image": "Imagem",
+  "storage": {
+    "one": "{n} arquivo · {size}",
+    "other": "{n} arquivos · {size}"
+  },
+  "storageHint": "Espaço ocupado pela biblioteca do Alado. Os arquivos são cópias: apagar ou mover o original não afeta o app.",
+  "openFolder": "Abrir a pasta da biblioteca",
+  "added": {
+    "one": "{n} arquivo adicionado à biblioteca",
+    "other": "{n} arquivos adicionados à biblioteca"
+  },
+  "duplicates": {
+    "one": "{n} já estava na biblioteca",
+    "other": "{n} já estavam na biblioteca"
+  },
+  "skipped": {
+    "one": "{n} não pôde ser adicionado (formato não suportado ou arquivo ilegível)",
+    "other": "{n} não puderam ser adicionados (formato não suportado ou arquivo ilegível)"
+  },
+  "importing": "Adicionando à biblioteca…",
+  "removeTitle": "Excluir da biblioteca",
+  "removeText": "Excluir \"{name}\" da biblioteca do Alado? A cópia guardada no app é apagada (o arquivo original, se ainda existir, não é tocado).",
+  "inUseTitle": "Arquivo em uso",
+  "inUseText": "Este arquivo está em uso {where}. Excluir mesmo assim? Ele será desligado.",
+  "usedBy.wallpaper": "como papel de parede",
+  "usedBy.cooler": "na tela do watercooler",
+  "and": " e ",
+  "removeAnyway": "Excluir mesmo assim",
+  "removeFailed": "Não foi possível excluir o arquivo",
+  "removed": "Excluído da biblioteca",
+  "removeMenu": "Excluir…",
+  "badgeWallpaper": "Na área de trabalho",
+  "badgeCooler": "No cooler",
+  "useWallpaper": "Usar como papel de parede",
+  "useCooler": "Mostrar no watercooler",
+  "coolerSet": "Imagem enviada para a tela do watercooler",
+  "renameTitle": "Renomear",
+  "moveToCooler": "Mover para o Watercooler",
+  "movedToCooler": "Movido para a aba Watercooler",
+  "moveToWallpaper": "Mover para o Papel de Parede",
+  "movedToWallpaper": "Movido para a aba Papel de Parede",
+  "emptyTitle": "A biblioteca está vazia",
+  "search": "Buscar…",
+  "nothingFound": "Nada encontrado.",
+  "rename": "Renomear…",
+  "addFiles": "Adicionar à biblioteca",
+  "starterTitle": "Para instalar",
+  "starterInstalling": "Instalando…",
+  "starterInstalled": "{name} instalado — já pode usar",
+  "starterRemove": "Excluir do app",
+  "starterRemoveText": "Excluir \"{name}\" do Alado? Ele some de \"Para instalar\" e o arquivo que veio com o app é apagado; uma atualização do app não o traz de volta. Dá para desfazer no ⋯ da biblioteca, em \"Restaurar excluídos\".",
+  "starterRemoved": "\"{name}\" excluído do app",
+  "restoreRemoved": "Restaurar excluídos ({n})",
+  "restored": {
+    "one": "{n} item restaurado. Os arquivos já apagados voltam na próxima atualização do Alado.",
+    "other": "{n} itens restaurados. Os arquivos já apagados voltam na próxima atualização do Alado."
+  }
+}

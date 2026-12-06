@@ -1,0 +1,64 @@
+{
+  "title": "Biblioteca",
+  "filter.animated": "Animadas",
+  "filter.image": "Imágenes",
+  "kind.video": "Video",
+  "kind.animated": "Imagen animada",
+  "kind.image": "Imagen",
+  "storage": {
+    "one": "{n} archivo · {size}",
+    "other": "{n} archivos · {size}"
+  },
+  "storageHint": "Espacio ocupado por la biblioteca de Alado. Los archivos son copias: borrar o mover el original no afecta a la aplicación.",
+  "openFolder": "Abrir la carpeta de la biblioteca",
+  "added": {
+    "one": "{n} archivo añadido a la biblioteca",
+    "other": "{n} archivos añadidos a la biblioteca"
+  },
+  "duplicates": {
+    "one": "{n} ya estaba en la biblioteca",
+    "other": "{n} ya estaban en la biblioteca"
+  },
+  "skipped": {
+    "one": "{n} no se pudo añadir (formato no compatible o archivo ilegible)",
+    "other": "{n} no se pudieron añadir (formato no compatible o archivo ilegible)"
+  },
+  "importing": "Añadiendo a la biblioteca…",
+  "removeTitle": "Eliminar de la biblioteca",
+  "removeText": "¿Eliminar \"{name}\" de la biblioteca de Alado? Se borra la copia guardada en la aplicación (el archivo original, si todavía existe, no se toca).",
+  "inUseTitle": "Archivo en uso",
+  "inUseText": "Este archivo está en uso {where}. ¿Eliminarlo de todos modos? Se desactivará.",
+  "usedBy.wallpaper": "como fondo de pantalla",
+  "usedBy.cooler": "en la pantalla de la refrigeración líquida",
+  "and": " y ",
+  "removeAnyway": "Eliminar de todos modos",
+  "removeFailed": "No se pudo eliminar el archivo",
+  "removed": "Eliminado de la biblioteca",
+  "removeMenu": "Eliminar…",
+  "badgeWallpaper": "En el escritorio",
+  "badgeCooler": "En el cooler",
+  "useWallpaper": "Usar como fondo de pantalla",
+  "useCooler": "Mostrar en la refrigeración líquida",
+  "coolerSet": "Imagen enviada a la pantalla de la refrigeración líquida",
+  "renameTitle": "Renombrar",
+  "moveToCooler": "Mover a Refrigeración líquida",
+  "movedToCooler": "Movido a la pestaña de refrigeración líquida",
+  "moveToWallpaper": "Mover a Fondo de pantalla",
+  "movedToWallpaper": "Movido a la pestaña Fondo de pantalla",
+  "emptyTitle": "La biblioteca está vacía",
+  "search": "Buscar…",
+  "nothingFound": "No se encontró nada.",
+  "rename": "Renombrar…",
+  "addFiles": "Añadir a la biblioteca",
+  "starterTitle": "Para instalar",
+  "starterInstalling": "Instalando…",
+  "starterInstalled": "{name} instalado — ya puedes usarlo",
+  "starterRemove": "Eliminar de la app",
+  "starterRemoveText": "¿Eliminar \"{name}\" de Alado? Desaparece de \"Para instalar\" y se borra el archivo que vino con la app; una actualización de la app no lo devuelve. Puedes deshacerlo en el ⋯ de la biblioteca, en \"Restaurar eliminados\".",
+  "starterRemoved": "\"{name}\" eliminado de la app",
+  "restoreRemoved": "Restaurar eliminados ({n})",
+  "restored": {
+    "one": "{n} elemento restaurado. Los archivos ya borrados vuelven con la próxima actualización de Alado.",
+    "other": "{n} elementos restaurados. Los archivos ya borrados vuelven con la próxima actualización de Alado."
+  }
+}

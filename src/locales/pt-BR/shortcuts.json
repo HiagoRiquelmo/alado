@@ -1,0 +1,19 @@
+{
+  "title": "Atalhos de teclado",
+  "enable": "Atalhos globais",
+  "enableHint": "Funcionam em qualquer programa, com o Alado na bandeja. Desligados, nenhuma tecla fica reservada.",
+  "none": "nenhum",
+  "changeHint": "Clique e pressione a nova combinação (Esc cancela, Backspace apaga)",
+  "pressKeys": "Pressione as teclas…",
+  "conflictHint": "Uma combinação ativa deixa de chegar aos outros programas (no VS Code, Ctrl+Alt+↑/↓ adiciona cursores).",
+  "reset": "Restaurar padrões",
+  "action.next": "Próximo efeito",
+  "action.prev": "Efeito anterior",
+  "action.brightUp": "Aumentar brilho",
+  "action.brightDown": "Diminuir brilho",
+  "action.allOff": "Desligar tudo / religar",
+  "status.ok": "ativo",
+  "status.busy": "em uso por outro programa",
+  "status.invalid": "combinação inválida",
+  "status.duplicate": "repetida"
+}

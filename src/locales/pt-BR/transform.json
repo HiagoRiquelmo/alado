@@ -1,0 +1,21 @@
+{
+  "noImage": "Nenhuma imagem escolhida",
+  "chosenImage": "Imagem escolhida",
+  "stageLabel": "Prévia: arraste para mover, use a roda do mouse para aumentar ou diminuir",
+  "stageHint": "Arraste para mover · roda do mouse aumenta ou diminui · puxe as bordas para esticar · a bolinha de cima gira",
+  "rotateKnob": "Arraste para girar (encaixa em 0°, 45°, 90°…; segure Shift para girar livre)",
+  "stretchEdgeX": "Puxe para esticar na largura",
+  "stretchEdgeY": "Puxe para esticar na altura",
+  "stretchX": "Esticar largura",
+  "stretchXHint": "Estica ou encolhe a imagem na largura",
+  "stretchY": "Esticar altura",
+  "stretchYHint": "Estica ou encolhe a imagem na altura",
+  "rotate": "Girar",
+  "rotateHint": "Gira a imagem em qualquer ângulo",
+  "rotate90": "Girar 90°",
+  "rotate90Hint": "Gira a imagem mais 90°",
+  "center": "Centralizar",
+  "centerHint": "Volta a imagem para o centro da tela",
+  "reset": "Restaurar",
+  "resetHint": "Desfaz o esticado, o giro e o deslocamento"
+}

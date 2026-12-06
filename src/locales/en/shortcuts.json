@@ -1,0 +1,19 @@
+{
+  "title": "Keyboard shortcuts",
+  "enable": "Global shortcuts",
+  "enableHint": "They work in any program, with Alado in the tray. Turned off, no key is reserved.",
+  "none": "none",
+  "changeHint": "Click and press the new combination (Esc cancels, Backspace clears)",
+  "pressKeys": "Press the keys…",
+  "conflictHint": "An active combination no longer reaches other programs (in VS Code, Ctrl+Alt+↑/↓ adds cursors).",
+  "reset": "Restore defaults",
+  "action.next": "Next effect",
+  "action.prev": "Previous effect",
+  "action.brightUp": "Brightness up",
+  "action.brightDown": "Brightness down",
+  "action.allOff": "Turn everything off / on",
+  "status.ok": "active",
+  "status.busy": "in use by another program",
+  "status.invalid": "invalid combination",
+  "status.duplicate": "repeated"
+}

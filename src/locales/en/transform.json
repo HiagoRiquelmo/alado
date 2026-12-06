@@ -1,0 +1,21 @@
+{
+  "noImage": "No image selected",
+  "chosenImage": "Selected image",
+  "stageLabel": "Preview: drag to move, use the mouse wheel to zoom in or out",
+  "stageHint": "Drag to move · mouse wheel zooms in or out · pull the edges to stretch · the top dot rotates",
+  "rotateKnob": "Drag to rotate (snaps to 0°, 45°, 90°…; hold Shift to rotate freely)",
+  "stretchEdgeX": "Pull to stretch the width",
+  "stretchEdgeY": "Pull to stretch the height",
+  "stretchX": "Stretch width",
+  "stretchXHint": "Stretches or shrinks the image horizontally",
+  "stretchY": "Stretch height",
+  "stretchYHint": "Stretches or shrinks the image vertically",
+  "rotate": "Rotate",
+  "rotateHint": "Rotates the image to any angle",
+  "rotate90": "Rotate 90°",
+  "rotate90Hint": "Rotates the image another 90°",
+  "center": "Center",
+  "centerHint": "Moves the image back to the center of the screen",
+  "reset": "Reset",
+  "resetHint": "Undoes the stretch, rotation and offset"
+}
