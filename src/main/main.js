@@ -127,6 +127,28 @@ const engineConfigAll = () => Object.fromEntries(Object.entries(engineConfig).ma
 /** RAM recém-ativada ou auxiliar de pé de novo: o motor conecta já, sem esperar a próxima varredura (5 s). */
 const engineConnectRam = () => engineSend('config', { ram: engineConfig.ram() });
 
+// v2.12: o "Em destaque" do Descobrir muda a cada vez que o PC liga. Conta como ligação nova: o Windows ter ligado em
+// outro horário (tempo ligado do sistema) ou o app ter aberto junto com o Windows (--hidden) — com a Inicialização
+// Rápida do Windows, desligar e ligar não zera o tempo ligado, mas o app abre de novo com o Windows. Sorteia entre os
+// efeitos ainda não instalados, nunca repetindo o destaque anterior (quando há outro para escolher).
+let featuredPickedThisRun = false;
+function pickFeatured(out) {
+  const boot = Math.round((Date.now() - require('os').uptime() * 1000) / 60000); // minuto em que o Windows ligou
+  const cands = out.items.filter(i => !i.installed).map(i => i.key);
+  const saved = store.get('featured') || {};
+  const newBoot = typeof saved.boot !== 'number' || Math.abs(saved.boot - boot) > 2;
+  const newLogin = process.argv.includes('--hidden') && !featuredPickedThisRun;
+  let key = saved.key || null;
+  if (newBoot || newLogin || !cands.includes(key)) {
+    const pool = cands.length > 1 ? cands.filter(k => k !== saved.key) : cands;
+    key = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+    setConfig('featured', { boot, key });
+  }
+  featuredPickedThisRun = true;
+  out.featuredKey = key;
+  return out;
+}
+
 /** Grava no store e, se a chave interessa ao motor ou ao sistema, avisa quem precisa. Toda gravação passa por aqui. */
 function setConfig(keyPath, value) {
   store.set(keyPath, value);
@@ -142,12 +164,32 @@ function setConfig(keyPath, value) {
 
 // ---- captura de tela nativa (src/capture/dxgiCapture.js): só existe enquanto o Ambiente da Tela está ligado
 let captureProc = null;
+
+/**
+ * Tira a janela do Alado da captura enquanto ela roda. Sem isso a prévia mostrava a própria janela dentro dela
+ * (efeito túnel) e os LEDs pegavam o fundo escuro do app em vez do que está atrás dele.
+ * No Windows o Electron chama SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE): a partir do Windows 10 2004 a
+ * janela some de qualquer captura (Desktop Duplication, Graphics Capture, prints, gravadores) e quem está atrás dela
+ * aparece no lugar. Desligado de novo ao parar, para os prints da pessoa voltarem a mostrar o Alado.
+ */
+function setCaptureExcluded(on) {
+  // aplica sempre (a janela pode ter sido recriada com a captura já rodando); só o registro é por mudança
+  try {
+    if (win && !win.isDestroyed()) win.setContentProtection(!!on);
+    if (on === captureExcluded) return;
+    captureExcluded = on;
+    console.log(`Captura de tela: janela do Alado ${on ? 'fora da captura (WDA_EXCLUDEFROMCAPTURE)' : 'visível para capturas de novo'}`);
+  } catch (e) { console.warn(`Captura de tela: não deu para ${on ? 'tirar' : 'devolver'} a janela da captura: ${e.message}`); }
+}
+let captureExcluded = false;
+
 function startCapture(fps) {
+  setCaptureExcluded(true);
   return new Promise(resolve => {
     if (!captureProc) {
       const p = captureProc = utilityProcess.fork(path.join(ROOT, 'src', 'capture', 'dxgiCapture.js'), [], { serviceName: 'Alado Captura', stdio: 'ignore' });
       // parar e ligar de novo em menos de 500 ms: o processo antigo sai depois que o novo já existe — esse não conta
-      p.on('exit', () => { if (captureProc === p) { captureProc = null; toRenderer('screen:nativeStatus', { ok: false, error: t('main.captureStopped') }); } });
+      p.on('exit', () => { if (captureProc === p) { captureProc = null; setCaptureExcluded(false); toRenderer('screen:nativeStatus', { ok: false, error: t('main.captureStopped') }); } });
       p.on('message', m => {
         if (m.type === 'frame') toRenderer('screen:frame', m); // a janela pode já ter sido destruída (reinício, saída)
         else if (m.type === 'status') { toRenderer('screen:nativeStatus', m); p.pending?.(m); p.pending = null; }
@@ -160,7 +202,7 @@ function startCapture(fps) {
     captureProc.postMessage({ type: 'start', fps, lang: i18n.lang });
   });
 }
-function stopCapture() { const p = captureProc; captureProc = null; if (p) { try { p.postMessage({ type: 'stop' }); } catch {} setTimeout(() => { try { p.kill(); } catch {} }, 500); } }
+function stopCapture() { const p = captureProc; captureProc = null; setCaptureExcluded(false); if (p) { try { p.postMessage({ type: 'stop' }); } catch {} setTimeout(() => { try { p.kill(); } catch {} }, 500); } }
 
 /** Resumo do Alado inteiro (Ajustes): processos do app pelo getAppMetrics, cada um medido como no Gerenciador de
  *  Tarefas (conjunto de trabalho privado); o papel de parede pela árvore de processos dele. Em MB. */
@@ -530,8 +572,8 @@ function registerIpc() {
   ipcMain.handle('effects:openFolder', () => shell.openPath(catalog.userDir));
   ipcMain.handle('effects:saveThumb', (_, id, dataUrl) => catalog.saveThumb(id, dataUrl));
 
-  ipcMain.handle('explore:list', (_, refresh) => explore.list(store.get('exploreSources'), !!refresh,
-    { effectIdFor: file => catalog.idForFile(file), thumbFor: id => catalog.thumbUrl(id) }));
+  ipcMain.handle('explore:list', async (_, refresh) => pickFeatured(await explore.list(store.get('exploreSources'), !!refresh,
+    { effectIdFor: file => catalog.idForFile(file), thumbFor: id => catalog.thumbUrl(id) })));
   ipcMain.handle('explore:read', (_, itemId) => explore.readEffect(itemId));
   ipcMain.handle('explore:install', async (_, itemId) => {
     const r = await explore.install(itemId, catalog.userDir);
@@ -753,6 +795,7 @@ app.whenReady().then(async () => {
   } catch (e) { console.error('Efeitos de uma instalação anterior:', e.message); }
   migrations.wledIds({ store });
   migrations.coolerRotation({ store });
+  migrations.screenDetail({ store });
   buildCatalog();
   // prateleiras da biblioteca antes da janela abrir (a aba pede só a sua); de novo depois da migração, que pode trazer itens
   try { assignLibraryScopes(); } catch (e) { console.error('Biblioteca (prateleiras):', e); }

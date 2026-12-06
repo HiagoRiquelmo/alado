@@ -1,10 +1,10 @@
 // Partes da biblioteca de mídia usadas por mais de uma tela (Papel de Parede e Watercooler):
 // miniaturas paradas, tamanho em texto, importação e exclusão com aviso de uso.
-import { h, toast, confirmDialog, prompt, moreButton, searchBox, requiredName, emptyState, icon as ico } from './ui.js';
+import { h, toast, confirmDialog, prompt, modal, moreButton, searchBox, requiredName, emptyState, icon as ico } from './ui.js';
 import { t, fmtNumber } from './i18n.js';
 
 /** "230 MB", "1,2 GB" no formato do idioma. */
-function fmtBytes(n) {
+export function fmtBytes(n) {
   const units = ['B', 'KB', 'MB', 'GB'];
   let i = 0, v = n || 0;
   while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
@@ -82,6 +82,46 @@ function mediaCard(item, { usage, onClick, menu, active }) {
   return card;
 }
 
+/**
+ * v2.11: popup pequeno de informações de uma mídia que vem com o app (clique no cartão fora do botão Instalar).
+ * Mostra a prévia de verdade (GIF animado ou vídeo tocando), a descrição, tipo, formato, tamanho e resolução.
+ * Resolve true se a pessoa escolheu Instalar no popup.
+ */
+function starterInfo(item) {
+  const dims = h('span', {}, '…');
+  const dur = h('span', {});
+  const setDims = (w, hh) => { dims.textContent = w && hh ? `${w} × ${hh} px` : '—'; };
+  let media;
+  if (item.kind === 'video' && item.url) {
+    media = h('video', { class: 'si-media', src: item.url, muted: true, autoplay: true, loop: true, playsinline: true,
+      onloadedmetadata: e => { const v = e.target; setDims(v.videoWidth, v.videoHeight);
+        if (isFinite(v.duration)) dur.textContent = `${Math.round(v.duration)} s`; } });
+    media.muted = true; // o atributo sozinho não basta para o autoplay em todo Chromium
+  } else if (item.url) {
+    media = h('img', { class: 'si-media', src: item.url, alt: item.name, onload: e => setDims(e.target.naturalWidth, e.target.naturalHeight), onerror: () => setDims() });
+  } else {
+    media = h('div', { class: 'si-media', style: item.thumb ? { backgroundImage: `url("${item.thumb}")` } : {} });
+    setDims();
+  }
+  const row = (label, value) => h('div', { class: 'si-row' }, h('span', { class: 'dim' }, label), h('span', {}, value));
+  const body = h('div', { class: 'starter-info' },
+    h('div', { class: 'si-frame' }, media),
+    item.description ? h('p', { class: 'si-desc' }, item.description) : null,
+    h('div', { class: 'si-grid' },
+      row(t('library.infoKind'), t(`library.kind.${item.kind}`)),
+      item.ext ? row(t('library.infoFormat'), item.ext) : null,
+      row(t('library.infoSize'), fmtBytes(item.size)),
+      row(t('library.infoResolution'), dims),
+      item.kind === 'video' ? row(t('library.infoDuration'), dur) : null),
+    h('div', { class: 'dim si-note' }, t('library.infoNote')));
+  const p = modal(item.name, body, [
+    { label: t('common.close'), value: () => false },
+    { label: t('discover.install'), primary: true, value: () => true }
+  ]);
+  // o vídeo para de tocar (e solta o arquivo) assim que o popup fecha
+  return p.then(v => { if (media.tagName === 'VIDEO') { media.pause(); media.removeAttribute('src'); media.load(); } return !!v; });
+}
+
 // filtros: "Animadas" junta GIFs/WebP animados e vídeos (antes os vídeos tinham um filtro só deles)
 // 26.12.11: sem o "Tudo" — só Animadas e Imagens
 const FILTERS = ['animated', 'image'];
@@ -112,14 +152,15 @@ export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, 
   function render() {
     if (disposed || !lib) return;
     const filters = FILTERS;
-    const counts = Object.fromEntries(filters.map(f => [f, lib.items.filter(i => inFilter(i, f)).length]));
+    // v2.12: o número ao lado de Animadas/Imagens conta tudo o que o app tem — os instalados e os que vêm com o app e
+    // ainda estão para instalar (a lista "para instalar" já não traz os instalados, então não conta duas vezes)
+    const counts = Object.fromEntries(filters.map(f => [f, lib.items.filter(i => inFilter(i, f)).length + starter.filter(i => inFilter(i, f)).length]));
     // sem escolha da pessoa ainda: abre em Imagens se só houver imagens (na biblioteca ou para instalar)
     if (!picked) {
       const has = f => counts[f] || starter.some(i => inFilter(i, f));
       filter = !has('animated') && has('image') ? 'image' : 'animated';
     }
     const grid = h('div', { class: 'lib-grid' });
-    const starterBox = h('div', { class: 'starter' });
     el.replaceChildren(h('div', { class: 'toolbar compact', style: { alignItems: 'center' } },
       h('h3', { style: { margin: 0 } }, t('library.title')),
       h('div', { class: 'tabs' }, filters.map(f => h('button', { class: `tab ${filter === f ? 'active' : ''}`, 'aria-pressed': String(filter === f),
@@ -131,25 +172,24 @@ export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, 
         starterRemoved ? { label: t('library.restoreRemoved', { n: starterRemoved }), action: async () => {
           const n = await window.api.library.restoreStarter(scope);
           toast(t('library.restored', { n })); loadStarter();
-        } } : null], { cls: 'btn icon ghost', alignRight: true })), grid, starterBox);
+        } } : null], { cls: 'btn icon ghost', alignRight: true })), grid);
 
-    // "Para instalar": a mídia que vem com o app fica fora da biblioteca até a pessoa pedir (não ocupa espaço à toa)
-    function drawStarter() {
+    // mídia que vem com o app: fica fora da biblioteca até a pessoa pedir (não ocupa espaço à toa). v2.10: os cartões
+    // "Instalar" vão na mesma grade, depois dos instalados, sem a separação "Instalados / Para instalar".
+    function starterCards() {
       const ql = q.trim().toLowerCase();
       const list = starter.filter(i => inFilter(i, filter) && (!ql || i.name.toLowerCase().includes(ql)));
-      if (!list.length) { starterBox.replaceChildren(); return; }
-      starterBox.replaceChildren(h('h3', { class: 'starter-title' }, t('library.starterTitle')),
-        h('div', { class: 'lib-grid' }, list.map(item => {
+      return list.map(item => {
           const busy = installing.has(item.key);
           const install = async () => {
             if (installing.has(item.key)) return;
-            installing.add(item.key); drawStarter();
+            installing.add(item.key); drawGrid();
             try {
               const r = await window.api.library.installStarter(item.key, scope);
               if (r.ok) toast(t('library.starterInstalled', { name: item.name })); else toast(t('discover.installFailed'), 'err');
               installing.delete(item.key);
               show(r);
-            } catch (e) { installing.delete(item.key); toast(t('discover.installFailed'), 'err'); drawStarter(); }
+            } catch (e) { installing.delete(item.key); toast(t('discover.installFailed'), 'err'); drawGrid(); }
           };
           // 26.12.14 ⋯: instalar ou excluir do app (a mídia some de "Para instalar" e o arquivo que veio com o app é apagado)
           const removeIt = async () => {
@@ -162,19 +202,21 @@ export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, 
               { label: t('library.starterRemove'), disabled: busy, action: removeIt }], { cls: 'star more' })));
           if (item.thumb) Object.assign(thumb.style, { backgroundImage: `url("${item.thumb}")`, backgroundSize: 'cover', backgroundPosition: 'center' });
           if (item.kind === 'video') thumb.append(h('span', { class: 'lib-kind', 'aria-hidden': 'true' }, ico('play', 'fill')));
-          return h('div', { class: 'card lib-card not-installed clickable', role: 'button', tabindex: '0', 'aria-label': `${t('discover.install')}: ${item.name}`,
-            onclick: install, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); install(); } } },
+          // v2.11: clicar no cartão só mostra as informações; instalar é só pelo botão Instalar (ou o Instalar do popup)
+          const info = async () => { if (await starterInfo(item)) install(); };
+          return h('div', { class: 'card lib-card starter not-installed clickable', role: 'button', tabindex: '0', 'aria-label': `${t('library.infoOpen')}: ${item.name}`,
+            onclick: info, onkeydown: e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); info(); } } },
             thumb,
             h('div', { class: 'lib-body' },
               h('div', { class: 'lib-title-row' }, h('div', { class: 'lib-title grow' }, item.name),
                 h('button', { class: 'btn sm primary', disabled: busy, onclick: e => { e.stopPropagation(); install(); } }, ico('download'), busy ? t('library.starterInstalling') : t('discover.install'))),
               h('div', { class: 'lib-desc' }, `${t(`library.kind.${item.kind}`)} · ${fmtBytes(item.size)}`)));
-        })));
+      });
     }
 
     function drawGrid() {
-      drawStarter();
-      if (!lib.items.length && starter.length) { grid.replaceChildren(); return; } // só há o que instalar: a lista abaixo basta
+      const extra = starterCards();
+      if (!lib.items.length && starter.length) { grid.replaceChildren(...extra); return; } // só há o que instalar
       if (!lib.items.length) {
         grid.replaceChildren(emptyState(t('library.emptyTitle'), emptyText, h('button', { class: 'btn primary', onclick: add }, ico('plus'), t('common.add'))));
         return;
@@ -184,7 +226,7 @@ export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, 
       // (inclusive o escolhido antes de a lista guardar quando cada item foi usado)
       const items = lib.items.filter(i => inFilter(i, filter) && (!ql || i.name.toLowerCase().includes(ql)))
         .map((item, n) => ({ item, n, on: isActive(lib, item) })).sort((a, b) => (b.on - a.on) || (a.n - b.n)).map(x => x.item);
-      if (!items.length) { grid.replaceChildren(emptyState(null, t('library.nothingFound'))); return; }
+      if (!items.length && !extra.length) { grid.replaceChildren(emptyState(null, t('library.nothingFound'))); return; }
       grid.replaceChildren(...items.map(item => {
         const active = isActive(lib, item);
         const apply = async () => { if (!active) await use(item); };
@@ -198,7 +240,7 @@ export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, 
             { label: t('library.removeMenu'), action: async () => { const r = await removeItem(item, scope); if (r) show(r); } }
           ], { cls: 'star more' })
         });
-      }));
+      }), ...extra);
     }
     drawGrid();
   }

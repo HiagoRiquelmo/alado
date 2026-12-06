@@ -121,6 +121,7 @@
   "deviceBrightness": "Brillo del dispositivo",
   "lofiOnScreen": "Ambientación activada: los LEDs siguen lo que aparece en la pantalla. Mientras tanto, una escena para hacerte compañía.",
   "lofiOnSound": "Ambientación activada: los LEDs siguen el sonido del PC. Mientras tanto, una escena para hacerte compañía.",
+  "angelNote": "Esta imagen aparece porque la Ambientación está activada. Al desactivarla, la vista previa del efecto vuelve aquí.",
   "openScreen": "Abrir Ambientación",
   "presetsHint": "Guarda los ajustes actuales de este efecto con un nombre (p. ej. \"Morado tranquilo\") para volver a ellos después con un clic.",
   "shapeHint": "Deja la tira como está montada en la caja: en U, en zigzag, rodeando lo que quieras.",

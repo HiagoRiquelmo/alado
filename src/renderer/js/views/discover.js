@@ -8,6 +8,7 @@ import { h, modal, prompt, toast, searchBox, confirmDialog, moreButton, emptySta
 import { t, categoryLabel, catalogText } from '../i18n.js';
 import * as pb from '../playback.js';
 import { mountPreview, queueThumb } from '../effectPreview.js';
+import { fmtBytes } from '../library.js';
 
 const nm = item => catalogText(item, 'name'), ds = item => catalogText(item, 'description');
 const catalogThumb = item => queueThumb(item.thumbId, item.name, () => window.api.explore.read(item.key));
@@ -21,15 +22,45 @@ async function installItem(item) {
   return r.effectId || null;
 }
 
-/** Prévia em tela grande. Devolve 'installed' se a pessoa instalou por ali. */
+/** "24/11/2026" no formato do idioma (vazio se a data do catálogo não for válida). */
+function fmtDate(v) {
+  const d = v ? new Date(v) : null;
+  return d && !isNaN(d) ? d.toLocaleDateString(document.documentElement.lang || undefined, { timeZone: 'UTC' }) : '';
+}
+
+/**
+ * Popup de informações de um efeito (clique no cartão ou na imagem). v2.12: tão completo quanto o das mídias do
+ * Papel de Parede — prévia ao vivo, descrição e uma ficha com tipo, categoria, autor, versão, data, origem, tamanho e
+ * os ajustes que o efeito oferece. Devolve 'installed' se a pessoa instalou por ali.
+ */
 async function previewItem(item) {
   const fx = await window.api.explore.read(item.key).catch(e => { toast(e.message, 'err'); return null; });
   if (!fx) return null;
-  const stage = h('div', { style: { position: 'relative', width: '640px', aspectRatio: '16/10', overflow: 'hidden', borderRadius: '14px', background: '#000' } });
-  const body = h('div', { class: 'col' }, stage,
-    h('div', { class: 'row' }, h('b', { class: 'grow' }, nm(item)), h('span', { class: 'dim' }, t('discover.byVersion', { publisher: item.publisher, version: item.version }))),
-    h('div', { class: 'muted', style: { maxWidth: '640px' } }, ds(item) || ''),
-    h('div', { class: 'dim' }, t('discover.previewNote')));
+  const info = fx.info || {};
+  const props = info.properties || [];
+  const stage = h('div', { class: 'si-frame', style: { position: 'relative' } });
+  const row = (label, value) => value ? h('div', { class: 'si-row' }, h('span', { class: 'dim' }, label), h('span', {}, value)) : null;
+  const origin = item.bundled ? t('discover.infoOriginApp') : item.local ? t('discover.infoOriginLocal') : t('discover.infoOriginOnline', { name: item.source });
+  const version = item.installed && item.installedVersion && item.updateAvailable
+    ? t('discover.infoVersionUpdate', { version: item.version, installed: item.installedVersion }) : `v${item.version}`;
+  const chips = list => h('div', { class: 'si-chips' }, list.map(x => h('span', { class: 'chip' }, x)));
+  const body = h('div', { class: 'starter-info fx-info' },
+    stage,
+    ds(item) ? h('p', { class: 'si-desc' }, ds(item)) : null,
+    h('div', { class: 'si-grid' },
+      row(t('library.infoKind'), t('discover.infoKindEffect')),
+      row(t('discover.infoCategory'), categoryLabel(item.category) || t('discover.infoNone')),
+      row(t('discover.infoPublisher'), item.publisher),
+      row(t('discover.infoVersion'), version),
+      row(t('discover.infoUpdated'), fmtDate(item.updated)),
+      row(t('discover.infoOrigin'), origin),
+      row(t('library.infoSize'), info.size ? fmtBytes(info.size) : ''),
+      row(t('library.infoFormat'), 'HTML (canvas)'),
+      row(t('discover.infoSettings'), props.length ? String(props.length) : t('discover.infoNone')),
+      row(t('discover.infoStatus'), t(item.updateAvailable ? 'discover.infoStatusUpdate' : item.installed ? 'discover.infoStatusInstalled' : 'discover.infoStatusNot'))),
+    props.length ? h('div', { class: 'si-section' }, h('div', { class: 'dim' }, t('discover.infoSettingsList')), chips(props.map(p => p.label))) : null,
+    item.tags?.length ? h('div', { class: 'si-section' }, h('div', { class: 'dim' }, t('discover.infoTags')), chips(item.tags)) : null,
+    h('div', { class: 'dim si-note' }, t('discover.previewNote')));
   let p;
   setTimeout(() => { p = mountPreview(stage, fx); }, 0); // o palco só tem largura depois que o modal entra na página
   const id = item.effectId;
@@ -79,7 +110,11 @@ function catalogCard(item, { onChange, badge = null, onLive } = {}) {
       if (await window.api.explore.removeFromApp(item.key)) { toast(t('discover.deleted', { name: nm(item) })); onChange?.(); }
     } }] : [])
   ], { cls: 'star more' })));
-  return h('div', { class: `card lib-card ${item.installed ? '' : 'not-installed'}` }, thumb,
+  // v2.12: clicar em qualquer parte do cartão abre as informações; instalar só pelo botão Instalar
+  const openInfo = async () => { if (await previewItem(item) === 'installed') onChange?.(); };
+  return h('div', { class: `card lib-card clickable ${item.installed ? '' : 'not-installed'}`, role: 'button', tabindex: '0', 'aria-label': `${t('library.infoOpen')}: ${nm(item)}`,
+    onclick: e => { if (!e.target.closest('button, .thumb-tools, .lib-thumb')) openInfo(); },
+    onkeydown: e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openInfo(); } } }, thumb,
     h('div', { class: 'lib-body' },
       h('div', { class: 'lib-title-row' }, h('div', { class: 'lib-title grow' }, nm(item)), action),
       h('div', { class: 'lib-desc' }, ds(item) || t('effects.noDescription'))));
@@ -129,8 +164,10 @@ export function discoverPane(body, { installed = null } = {}) {
     const updates = cat.items.filter(i => i.updateAvailable);
     if (updates.length) body.append(h('div', { class: 'banner info' }, ico('refresh'), h('span', { class: 'grow' }, t('discover.updatesAvailable', { n: updates.length })),
       h('button', { class: 'btn sm primary', onclick: async () => { for (const u of updates) await installItem(u); load(); } }, t('discover.updateAll'))));
-    // destaque: o primeiro ainda não instalado toca ao vivo dentro do próprio cartão
-    const featuredKey = cat.items.find(i => !i.installed)?.key || null;
+    // destaque: toca ao vivo dentro do próprio cartão. v2.12: sorteado pelo principal a cada vez que o PC liga
+    // (cat.featuredKey); sem ele, o primeiro ainda não instalado, como antes
+    const featuredKey = (cat.featuredKey && cat.items.some(i => i.key === cat.featuredKey && !i.installed) ? cat.featuredKey : null)
+      || cat.items.find(i => !i.installed)?.key || null;
     const grid = h('div', { class: 'lib-grid' });
     const cats = [...new Set([...cat.items, ...mine()].map(i => i.category).filter(Boolean))].sort((a, b) => categoryLabel(a).localeCompare(categoryLabel(b)));
     // "Baixar todos" vale para o que está na tela (respeita a busca e a categoria)

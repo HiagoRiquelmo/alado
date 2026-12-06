@@ -21,3 +21,18 @@ export function transformCss(v) {
   const c = cleanTransform(v);
   return `translate(${c.x * 100}%, ${c.y * 100}%) rotate(${c.rot}deg) scale(${c.sx}, ${c.sy})`;
 }
+
+/**
+ * v2.13: o "Ajuste à tela" (Preencher / Esticar / Inteira) saiu das abas — a prévia faz tudo isso. Quem tinha
+ * Esticar ('fill') ou Inteira ('contain') ganha o ajuste equivalente sobre Preencher ('cover'), sem a imagem mudar:
+ * a escala da prévia é aplicada antes do giro, então multiplicar sx/sy reproduz o ajuste antigo exatamente.
+ * mw/mh: tamanho da mídia; W/H: tamanho (ou proporção) da tela. Devolve o ajuste novo (para gravar com fit 'cover').
+ */
+export function fitToCover(fit, mw, mh, W, H, v) {
+  const c = cleanTransform(v);
+  if (!(mw > 0 && mh > 0 && W > 0 && H > 0) || (fit !== 'contain' && fit !== 'fill')) return c;
+  const cover = Math.max(W / mw, H / mh);
+  const kx = fit === 'contain' ? Math.min(W / mw, H / mh) / cover : (W / mw) / cover;
+  const ky = fit === 'contain' ? kx : (H / mh) / cover;
+  return cleanTransform({ ...c, sx: c.sx * kx, sy: c.sy * ky });
+}

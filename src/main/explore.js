@@ -249,7 +249,10 @@ class Explore {
   /** HTML para prévia + valores padrão dos parâmetros declarados. */
   async readEffect(key) {
     const html = await this.readHtml(key);
-    return { html, params: Object.fromEntries(parseEffect(html).properties.map(p => [p.property, p.default])) };
+    const props = parseEffect(html).properties;
+    // v2.12: dados para o popup de informações (tamanho do arquivo e os ajustes que o efeito oferece)
+    const info = { size: Buffer.byteLength(html), properties: props.map(p => ({ property: p.property, label: p.label || p.property, type: p.type || '' })) };
+    return { html, params: Object.fromEntries(props.map(p => [p.property, p.default])), info };
   }
 
   // uma instalação por vez: cada uma lê e regrava explore-installed.json e escolhe um nome de arquivo livre

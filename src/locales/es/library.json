@@ -60,5 +60,12 @@
   "restored": {
     "one": "{n} elemento restaurado. Los archivos ya borrados vuelven con la próxima actualización de Alado.",
     "other": "{n} elementos restaurados. Los archivos ya borrados vuelven con la próxima actualización de Alado."
-  }
+  },
+  "infoOpen": "Ver información",
+  "infoKind": "Tipo",
+  "infoFormat": "Formato",
+  "infoSize": "Tamaño",
+  "infoResolution": "Resolución",
+  "infoDuration": "Duración",
+  "infoNote": "Viene con Alado y todavía no ocupa espacio en tu biblioteca. Instalar copia el archivo en ella; después solo tienes que elegirlo para usarlo."
 }

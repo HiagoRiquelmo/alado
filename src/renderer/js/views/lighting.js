@@ -13,7 +13,6 @@ import * as L from '../layoutModel.js';
 import { createLayoutEditor } from '../layoutEditor.js';
 import { addToPlaylistDialog } from '../playlists.js';
 import { hardwareSaveDialog } from '../hardwareSave.js';
-import { createLofiPlayer } from '../lofi.js';
 import { renderEffects } from './effects.js';
 import { isSoundMode, screenParamShown } from '../screenSource.js';
 import { profilesPanel } from '../appProfiles.js';
@@ -33,8 +32,9 @@ export function renderLighting(root, opts = {}) {
   const ctx = canvas.getContext('2d');
   const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   const pausedEl = h('div', { class: 'paused hidden', onclick: () => pb.setPaused(false) }, h('span', { class: 'paused-pill' }, ico('play', 'fill'), t('lighting.pausedPill')));
-  // Ambiente da Tela ligado + modo Efeito: no lugar da prévia, uma cena Lo-Fi (src/renderer/js/lofi.js)
-  const lofiLayer = h('div', { class: 'lofi-layer', 'aria-hidden': 'true' });
+  // Ambiente da Tela ligado + modo Efeito: no lugar da prévia, a imagem "Anjo Caído Entre Nuvens Tempestuosas" (v2.9;
+  // antes eram as cenas Lo-Fi animadas). Uma imagem parada: nenhum custo enquanto está à vista.
+  const lofiLayer = h('div', { class: 'lofi-layer angel-layer', 'aria-hidden': 'true' });
   const stage = h('div', { class: 'stage' }, canvas, overlay, pausedEl, lofiLayer);
   // bloco retangular "Tocando agora" logo abaixo da prévia (só no modo Efeito): cabeçalho do efeito, controles, troca automática
   const nowHead = h('div', { class: 'now-head' });
@@ -50,6 +50,7 @@ export function renderLighting(root, opts = {}) {
   const side = h('div', { class: 'lt-settings' });
   const modeToggle = h('div', { class: 'mode-toggle' });
   const subtitle = h('div', { class: 'page-sub' });
+  // v2.9: o seletor Efeitos/Layout fica na linha do título, alinhado à borda direita da prévia (não à do app)
   const ltRoot = h('div', { class: 'lt stacked' },
     h('div', { class: 'lt-main' },
       h('div', { class: 'lt-head' }, h('div', { class: 'grow' }, h('h1', {}, t('lighting.title')), subtitle), modeToggle),
@@ -62,6 +63,8 @@ export function renderLighting(root, opts = {}) {
     if (tab === 'effects' && !disposeLibrary) disposeLibrary = renderEffects(library, { embedded: true }) || (() => {});
     else if (tab !== 'effects' && disposeLibrary) { disposeLibrary(); disposeLibrary = null; library.replaceChildren(); }
     ltRoot.classList.toggle('with-lib', tab === 'effects');
+    // v2.9: no Layout, prévia à esquerda e Brilho, Layout e Itens à direita; embaixo da prévia só o dispositivo clicado
+    ltRoot.classList.toggle('layout-split', tab === 'layouts');
     nowCard.hidden = tab !== 'effects';
     // Efeito: nome do efeito logo abaixo do "Tocando agora" e os ajustes depois; Layout: a lista vem antes da ajuda
     if (tab === 'effects') side.before(below); else below.before(side);
@@ -98,7 +101,7 @@ export function renderLighting(root, opts = {}) {
 
   const img = ctx.createImageData(CANVAS_W, CANVAS_H);
   sub('frame', px => { img.data.set(px); ctx.putImageData(img, 0, 0); });
-  // quadros inteiros só enquanto a prévia está à vista (com a cena Lo-Fi na frente, ninguém os vê)
+  // quadros inteiros só enquanto a prévia está à vista (com a imagem do anjo na frente, ninguém os vê)
   let releaseFrames = null;
   const wantPreview = on => {
     if (on && !releaseFrames) releaseFrames = runner.wantFrames();
@@ -107,16 +110,16 @@ export function renderLighting(root, opts = {}) {
   subs.push(() => wantPreview(false));
   img.data.set(runner.latest); ctx.putImageData(img, 0, 0);
 
-  // cena Lo-Fi (lofi.js): troca com transição; a escolhida fica guardada; pausa com a janela escondida
-  const lofi = createLofiPlayer(lofiLayer, { index: app.store.ui.lofiScene, onIndex: i => set('ui.lofiScene', i, { silent: true }) });
+  // imagem do anjo: carregada só na primeira vez que aparece
   const lofiActive = () => tab === 'effects' && !!pb.activeEffect()?.screen;
   function syncLofi() {
     const on = lofiActive();
-    lofi.set(on);
+    // v2.10: um aviso curto na própria imagem explica por que ela está ali
+    if (on && !lofiLayer.firstChild) lofiLayer.append(h('img', { class: 'angel-img', src: 'assets/anjo-caido.jpg', alt: '', draggable: 'false', decoding: 'async' }),
+      h('div', { class: 'angel-note' }, ico('info'), h('span', {}, t('lighting.angelNote'))));
     stage.classList.toggle('lofi-on', on);
     wantPreview(!on);
   }
-  subs.push(() => lofi.dispose());
   const updateStageBits = () => pausedEl.classList.toggle('hidden', !app.store.canvasPaused);
   sub('paused', updateStageBits);
   updateStageBits();
@@ -178,7 +181,7 @@ export function renderLighting(root, opts = {}) {
       return;
     }
     if (fx.screen) {
-      // Ambiente da Tela: a cena Lo-Fi ocupa a prévia; aqui só o que está acontecendo e o atalho
+      // Ambiente da Tela: a imagem do anjo ocupa a prévia; aqui só o que está acontecendo e o atalho
       nowHead.append(h('div', { class: 'grow' }, label, h('div', { class: 'lt-fx-name' }, fxName(fx)),
         h('div', { class: 'muted', style: { marginTop: '4px' } }, t(isSoundMode(pb.paramsFor(fx)) ? 'lighting.lofiOnSound' : 'lighting.lofiOnScreen'))),
         h('div', { class: 'row' }, gravarButton(fx), h('button', { class: 'btn sm primary', onclick: () => navigate('screen') }, t('lighting.openScreen'))));
@@ -310,7 +313,7 @@ export function renderLighting(root, opts = {}) {
 
   function renderLayoutSide() {
     side.innerHTML = '';
-    side.classList.add('layout-mode'); // 26.12.11: Brilho e Layout empilhados à esquerda, Itens à direita
+    side.classList.add('layout-mode'); // v2.9: Brilho, Layout e Itens empilhados na coluna à direita da prévia
     const Ls = app.store.layouts;
     const dirty = L.isDirty();
     const sel = h('select', { class: 'input grow', 'aria-label': t('lighting.layout'), onchange: async e => {

@@ -139,4 +139,27 @@ function coolerRotation({ store }) {
   store.set('cooler', rest);
 }
 
-module.exports = { fromRgbStudio, fromHydraflow, mediaToLibrary, wledIds, coolerRotation };
+/**
+ * v2.8: na Ambientação, "Detalhe" deixou de ser lista (Uma cor só / Baixo / Médio / Alto) e virou barra de 1 a 100, e
+ * "Suavização" deixou de ser ajuste. Converte o que estava salvo (ajustes e presets do efeito) para o mesmo ponto da
+ * barra e tira a suavização guardada. A janela também aceita os nomes antigos (screenSource.js: detailValue).
+ */
+const SCREEN_FX = 'builtin:Basicos/Ambiente da Tela.html';
+const OLD_DETAIL = { 'Uma cor só': 1, 'Baixo': 25, 'Médio': 50, 'Alto': 100 };
+function screenDetail({ store }) {
+  const fix = params => {
+    if (!params || typeof params !== 'object') return false;
+    let changed = false;
+    if (typeof params.detail === 'string' && params.detail in OLD_DETAIL) { params.detail = OLD_DETAIL[params.detail]; changed = true; }
+    if ('smoothing' in params) { delete params.smoothing; changed = true; }
+    return changed;
+  };
+  const params = store.get('effectParams');
+  if (fix(params?.[SCREEN_FX])) store.set('effectParams', params);
+  const presets = store.get('presets');
+  let changed = false;
+  for (const p of Object.values(presets?.[SCREEN_FX] || {})) changed = fix(p) || changed;
+  if (changed) store.set('presets', presets);
+}
+
+module.exports = { fromRgbStudio, fromHydraflow, mediaToLibrary, wledIds, coolerRotation, screenDetail };

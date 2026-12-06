@@ -53,5 +53,23 @@
   "restored": {
     "one": "{n} efeito restaurado. Os arquivos já apagados voltam na próxima atualização do Alado.",
     "other": "{n} efeitos restaurados. Os arquivos já apagados voltam na próxima atualização do Alado."
-  }
+  },
+  "infoKindEffect": "Efeito de iluminação animado",
+  "infoCategory": "Categoria",
+  "infoPublisher": "Autor",
+  "infoVersion": "Versão",
+  "infoVersionUpdate": "v{version} (instalada: v{installed})",
+  "infoUpdated": "Atualizado em",
+  "infoOrigin": "Origem",
+  "infoOriginApp": "Vem com o Alado",
+  "infoOriginLocal": "Recebido de um arquivo",
+  "infoOriginOnline": "Fonte online: {name}",
+  "infoSettings": "Ajustes",
+  "infoSettingsList": "Ajustes que dá para mudar depois de aplicar",
+  "infoTags": "Marcadores",
+  "infoNone": "Nenhum",
+  "infoStatus": "Situação",
+  "infoStatusNot": "Não instalado",
+  "infoStatusInstalled": "Instalado",
+  "infoStatusUpdate": "Atualização disponível"
 }

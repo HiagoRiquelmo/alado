@@ -4,10 +4,10 @@
   <meta publisher="Alado" />
   <!-- o app reconhece esta linha e captura a tela em vez de rodar o canvas abaixo (que só serve de prévia) -->
   <meta screen-capture="true" />
-  <meta property="detail" label="Detalhe" type="combobox" values="Uma cor só,Baixo,Médio,Alto" default="Médio" />
+  <meta property="detail" label="Detalhe" type="number" min="1" max="100" default="50" />
   <meta property="saturation" label="Saturação" type="number" min="0" max="250" default="130" />
   <meta property="brightness" label="Brilho" type="number" min="20" max="250" default="110" />
-  <meta property="smoothing" label="Suavização" type="number" min="0" max="95" default="35" />
+  <meta property="captureRate" label="Taxa de captura" type="combobox" values="30,60,120" default="60" />
   <meta property="react" label="Reagir ao som" type="combobox" values="Nenhuma,Som do PC" default="Nenhuma" />
   <meta property="reactBrightness" label="Brilho" type="number" min="5" max="100" default="100" />
   <meta property="pulseIntensity" label="Intensidade do pulso" type="number" min="0" max="100" default="50" />

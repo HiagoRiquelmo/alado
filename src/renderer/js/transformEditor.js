@@ -11,10 +11,12 @@ import { DEFAULT_TRANSFORM, MIN_S, MAX_S, cleanTransform, transformCss } from '.
 
 /**
  * opts: { aspect (largura/altura da tela), round (tela redonda do cooler), fit, value, filter,
- *         onCommit(ajuste) — chamado ao soltar o mouse / terminar de mexer (é quando grava) }
+ *         onCommit(ajuste) — chamado ao soltar o mouse / terminar de mexer (é quando grava),
+ *         top — controles extras acima de "Esticar largura" (v2.13: o Brilho da tela do cooler),
+ *         onMediaSize(largura, altura) — tamanho real da mídia, quando ela carrega (conversão do antigo ajuste à tela) }
  * Devolve { el, setMedia(url, isVideo), setFit(fit), setValue(ajuste), setFilter(css), setAspect(a) }.
  */
-export function transformEditor({ aspect = 16 / 9, round: roundScreen = false, fit = 'cover', value, filter = '', onCommit }) {
+export function transformEditor({ aspect = 16 / 9, round: roundScreen = false, fit = 'cover', value, filter = '', onCommit, top = null, onMediaSize }) {
   let cur = cleanTransform(value), media = null, url = null;
   const empty = h('span', { class: 'dim te-empty' }, t('transform.noImage'));
   const clip = h('div', { class: 'te-clip' }, empty);
@@ -29,6 +31,7 @@ export function transformEditor({ aspect = 16 / 9, round: roundScreen = false, f
   const rot = slider({ min: -180, max: 180, value: Math.round(cur.rot), suffix: '°', onInput: v => live({ rot: v }), onChange: () => commit() });
   const row = (label, ctl, hint) => h('div', { class: 'param', title: hint }, h('label', {}, label), ctl);
   const controls = h('div', { class: 'te-controls' },
+    top,
     row(t('transform.stretchX'), sx, t('transform.stretchXHint')),
     row(t('transform.stretchY'), sy, t('transform.stretchYHint')),
     row(t('transform.rotate'), rot, t('transform.rotateHint')),
@@ -108,6 +111,13 @@ export function transformEditor({ aspect = 16 / 9, round: roundScreen = false, f
     media = isVideo ? h('video', { src: u, muted: true, preload: 'auto', playsInline: true, class: 'te-media' })
       : h('img', { src: u, alt: t('transform.chosenImage'), class: 'te-media', draggable: false });
     media.style.objectFit = curFit;
+    if (onMediaSize) {
+      const m = media;
+      m.addEventListener(isVideo ? 'loadedmetadata' : 'load', () => {
+        const w = isVideo ? m.videoWidth : m.naturalWidth, hh = isVideo ? m.videoHeight : m.naturalHeight;
+        if (media === m && w && hh) onMediaSize(w, hh);
+      }, { once: true });
+    }
     // 26.12.12: a imagem anterior fica até a nova ter o primeiro quadro (antes a prévia piscava vazia na troca)
     const next = media, old = [...clip.children].filter(c => c !== empty);
     const swap = () => { if (media === next) { old.forEach(o => o.remove()); empty.remove(); } };

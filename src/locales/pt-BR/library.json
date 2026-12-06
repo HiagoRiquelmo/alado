@@ -60,5 +60,12 @@
   "restored": {
     "one": "{n} item restaurado. Os arquivos já apagados voltam na próxima atualização do Alado.",
     "other": "{n} itens restaurados. Os arquivos já apagados voltam na próxima atualização do Alado."
-  }
+  },
+  "infoOpen": "Ver informações",
+  "infoKind": "Tipo",
+  "infoFormat": "Formato",
+  "infoSize": "Tamanho",
+  "infoResolution": "Resolução",
+  "infoDuration": "Duração",
+  "infoNote": "Vem com o Alado e ainda não ocupa espaço na sua biblioteca. Instalar copia o arquivo para ela; depois é só escolher para usar."
 }

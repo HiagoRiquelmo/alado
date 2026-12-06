@@ -68,6 +68,10 @@
   .rx{align-items:start;display:grid;grid-template-columns:1.1fr .9fr;gap:40px;margin-top:22px;padding:44px;border:1px solid var(--line-2);border-radius:20px;background:#0E0F12}
   .rxlist{list-style:none;margin-top:22px}
   .rxlist li{padding:11px 0;border-top:1px solid var(--line);color:var(--ink-2);font-size:14.5px}
+  .gallery{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+  .gallery figure{border-radius:14px;overflow:hidden;border:1px solid var(--line-2);background:#000}
+  .gallery figcaption{padding:10px 14px;font-size:13px;color:var(--ink-3);border-top:1px solid var(--line)}
+  @media (max-width:720px){.gallery{grid-template-columns:1fr}}
   .rxshot{margin-top:26px;width:100%;max-width:380px;border-radius:10px;border:1px solid var(--line);opacity:.8}
   .rxcard{display:flex;flex-direction:column;gap:18px;padding:26px;border:1px solid var(--line);border-radius:16px;background:#0A0A0C}
   .rxcard .who{display:flex;align-items:center;gap:12px}
@@ -119,9 +123,9 @@
     <div class="wrap grid">
       <h2>Baixar</h2>
       <div class="stack">
-        <p class="text">Versão 26.12.15 para Windows 10/11 (x64), cerca de 222 MB. Licença MIT.</p>
+        <p class="text">Versão 2.13 para Windows 10/11 (x64), cerca de 225 MB. Licença MIT.</p>
         <div class="actions" style="justify-content:flex-start;margin-top:0">
-          <a class="btn solid" href="https://github.com/HiagoRiquelmo/alado/releases/latest/download/Alado-Setup-26.12.15.exe">Instalador
+          <a class="btn solid" href="https://github.com/HiagoRiquelmo/alado/releases/latest/download/Alado-Setup-v2.13.exe">Instalador
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12M6 10l6 6 6-6M5 20h14"/></svg>
           </a>
           <a class="btn" href="https://github.com/HiagoRiquelmo/alado/releases/latest">Notas da versão</a>
@@ -139,8 +143,18 @@
         <li><b>Efeitos animados</b> — um efeito é só um arquivo HTML, fácil de criar e trocar.</li>
         <li><b>Ambiente da Tela</b> — os LEDs copiam as cores do monitor.</li>
         <li><b>Música</b> — o brilho e as cores seguem o som do PC.</li>
-        <li><b>Papel de parede animado</b> e tela do watercooler.</li>
+        <li><b>Papel de parede animado</b> e tela do watercooler, com imagens prontas para instalar e uma prévia para esticar, girar e mover.</li>
+        <li><b>Descobrir</b> — dezenas de efeitos prontos, com ficha completa de cada um antes de instalar e um destaque novo a cada vez que o PC liga.</li>
       </ul>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="gallery">
+        <figure><img src="img/iluminacao.png" alt="Aba Iluminação: efeito tocando e efeitos para descobrir" loading="lazy" /><figcaption>Iluminação</figcaption></figure>
+        <figure><img src="img/papel-de-parede.png" alt="Aba Papel de parede: prévia da área de trabalho e biblioteca" loading="lazy" /><figcaption>Papel de parede</figcaption></figure>
+      </div>
     </div>
   </section>
 

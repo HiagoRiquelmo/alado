@@ -15,6 +15,8 @@ const { accepts, scopeOf, kindOf, contentId } = require('./library');
  */
 function createStarterMedia({ dir, thumbDir, store, setConfig, library, nativeImage, deleteFiles }) {
   function names() { try { return JSON.parse(fs.readFileSync(path.join(dir, 'nomes.json'), 'utf8')); } catch { return {}; } }
+  // v2.11: texto curto mostrado no popup de informações (clicar no cartão fora do botão Instalar)
+  function descriptions() { try { return JSON.parse(fs.readFileSync(path.join(dir, 'descricoes.json'), 'utf8')); } catch { return {}; } }
   /** Arquivos da prateleira que vêm com o app: [{ key, file, ext, size, mtime }]. */
   function files(scope) {
     const sub = path.join(dir, scope);
@@ -53,13 +55,14 @@ function createStarterMedia({ dir, thumbDir, store, setConfig, library, nativeIm
     /** O que ainda dá para instalar nesta prateleira: { items: [{ key, name, kind, size, thumb }], removed: n }. */
     async list(scope) {
       if (!scopeOf(scope)) return { items: [], removed: 0 };
-      const nice = names(), out = [], gone = new Set(removed());
+      const nice = names(), about = descriptions(), out = [], gone = new Set(removed());
       for (const f of files(scope)) {
         if (gone.has(f.key)) continue;
         try {
           const id = await idOf(f), have = library.get(id);
           if (have && library.inScope(have, scope)) continue;
-          out.push({ key: f.key, name: nice[f.key] || path.basename(f.file, f.ext), kind: kindOf(f.ext), size: f.size, thumb: await thumb(f, id) });
+          out.push({ key: f.key, name: nice[f.key] || path.basename(f.file, f.ext), kind: kindOf(f.ext), size: f.size, thumb: await thumb(f, id),
+            ext: f.ext.slice(1).toUpperCase(), description: about[f.key] || '', url: pathToFileURL(f.file).href });
         } catch (e) { console.error('Biblioteca (para instalar):', f.key, e); }
       }
       return { items: out, removed: [...gone].filter(k => k.startsWith(scope + '/')).length };

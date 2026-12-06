@@ -865,11 +865,7 @@ select.input option { background: #0D1219; color: #F3F4F6; }
 /* cenas se sucedem num esmaecimento longo: a nova aparece por cima da atual (lighting.js tira a anterior depois).
    Sem "tremido" nem granulação animada: com a GPU desligada (padrão do app) eles redesenhavam a cena inteira
    8 vezes por segundo na CPU. As poses das cenas continuam animando por dentro. */
-.stage .lofi-layer .lofi-scene { position: absolute; inset: 0; }
-.stage .lofi-layer .lofi-scene + .lofi-scene { opacity: 0; transition: opacity 1.6s ease-in-out; }
-.stage .lofi-layer .lofi-scene.in { opacity: 1; }
 .stage .lofi-layer::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; box-shadow: inset 0 0 0 1px #ffffff0a; }
-.stage .lofi-layer.lofi-paused * { animation-play-state: paused !important; }
 .lt-fx-name { font-family: var(--font-display); font-size: var(--t-subtitle); line-height: 28px; font-weight: 600; text-transform: none; letter-spacing: 0; }
 #shell .tab.active, [data-tema="neon"] #shell .tab.active, #shell .card .tab.active { background: var(--select); color: var(--select-ink); }
 #app::before {
@@ -1023,7 +1019,6 @@ select.input option { background: #0D1219; color: #F3F4F6; }
 .dev-tree .grp-head .gl { width: 14px; height: 14px; flex: none; transform: rotate(90deg); transition: transform .15s; }
 .dev-tree .grp.collapsed .grp-head .gl { transform: none; }
 /* mídia que vem com o app, "para instalar" (Papel de Parede e Watercooler) */
-.starter-title { margin: 18px 0 10px; font-size: 15px; }
 /* Iluminação → Layout: Brilho em cima e Layout embaixo (coluna da esquerda), Itens na coluna da direita */
 .lt-settings.layout-mode { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; }
 .lt-settings.layout-mode > .lt-layout-panel { align-self: start; grid-column: 1; grid-row: 2; }
@@ -1036,8 +1031,8 @@ select.input option { background: #0D1219; color: #F3F4F6; }
 .lt-settings.sound-mode > .sr-now { grid-column: 1; }
 .lt-settings.sound-mode > .sr-calib { grid-column: 2; }
 .sr-react-params { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); column-gap: 24px; }
-/* desligado: as cenas Lo-Fi aparecem na tela e o aviso "Desligado" fica por cima, embaixo e sem escurecer a cena */
-.stage.lofi-on .paused.screen-off { visibility: visible; background: transparent; align-items: flex-end; padding-bottom: 16px; z-index: 2; }
+/* Ambientação desligada: aviso discreto embaixo, sem escurecer a prévia dos LEDs apagados (ledPreview.js) */
+.stage .paused.screen-off { background: transparent; align-items: flex-end; padding-bottom: 16px; z-index: 2; cursor: default; pointer-events: none; }
 
 /* Perfis por programa (26.12.14): painel da Iluminação e a janela de escolher o programa */
 .prof-panel { min-width: 0; }
@@ -1242,3 +1237,84 @@ html[data-ui="branco"] .wp-mem-tip { color: #8A5A00; }
   .gl.spin, .live-dot { animation: none !important; }
   .hf-tip, .te-edge, .te-knob { transition: none; }
 }
+
+/* Ambientação (v2.8): prévia à esquerda, ajustes à direita. A coluna da direita não tem moldura própria: os painéis
+   de ajuste já têm o seu contorno. Em janelas estreitas volta a ficar um embaixo do outro. */
+.scr-page .lt-head .lt-controls { margin: 0; }
+.scr-split { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 22px; align-items: start; }
+.scr-left, .scr-right { min-width: 0; }
+.scr-split .lt-stage .stage { max-width: none; min-width: 0; margin: 0; }
+.scr-split .lt-below { max-width: none; min-width: 0; margin: 16px 0 0; }
+.scr-right { display: flex; flex-direction: column; gap: 12px; }
+.scr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.scr-actions .btn { display: inline-flex; align-items: center; gap: 8px; }
+.scr-actions .btn .gl { width: 16px; height: 16px; }
+.scr-actions .btn[hidden] { display: none; }
+.scr-split .lt-settings, .scr-split .lt-settings.sound-mode { max-width: none; min-width: 0; margin: 0; grid-template-columns: minmax(0, 1fr); }
+.scr-split .lt-settings.sound-mode > * { grid-column: 1 / -1; }
+.scr-split .sr-react-params { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1100px) { .scr-split { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- v2.9 ---- */
+/* Iluminação: sem barra de rolagem visível entre a prévia e a coluna de efeitos (a rolagem continua com a roda/arrasto) */
+.lt-main, .lt-libcol { scrollbar-width: none; }
+.lt-main::-webkit-scrollbar, .lt-libcol::-webkit-scrollbar { display: none; width: 0; height: 0; }
+/* modo Efeito: a linha do título (com o seletor Efeitos/Layout) tem a largura da prévia */
+.lt.with-lib .lt-head { max-width: var(--lt-w); min-width: 360px; margin-left: auto; margin-right: auto; }
+/* biblioteca: Buscar, categorias e Baixar todos ocupam a linha até o fim da aba Playlists (antes do botão ⋯) */
+.lt-libcol .toolbar { flex-wrap: nowrap; padding-right: 44px; }
+.lt-libcol .toolbar .search { flex: 1 1 0; min-width: 96px !important; }
+.lt-libcol .toolbar select.input { flex: 0 0 auto; width: auto; max-width: none; }
+.lt-libcol .toolbar .get-all { flex: none; }
+.lt-libcol .toolbar .lib-owned[hidden], .lt-libcol .toolbar [hidden] { display: none; }
+/* cartões: o nome sempre ocupa a altura de duas linhas, então os botões Instalar ficam todos na mesma altura */
+.lt-libcol .lib-title-row { justify-content: flex-start; }
+.lt-libcol .lib-title { min-height: calc(2 * 1.15em + 11px); flex: none; align-self: stretch; }
+/* modo Layout: prévia à esquerda; Brilho, Layout e Itens empilhados à direita (sem moldura extra em volta);
+   embaixo da prévia só o painel do dispositivo clicado */
+.lt.layout-split .lt-main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); grid-template-rows: auto auto 1fr; column-gap: 22px; align-content: start; align-items: start; }
+.lt.layout-split .lt-head { grid-column: 1; grid-row: 1; }
+.lt.layout-split .lt-stage { grid-column: 1; grid-row: 2; min-width: 0; }
+.lt.layout-split .lt-stage .stage { max-width: none; min-width: 0; margin: 0; }
+.lt.layout-split .lt-below { grid-column: 1; grid-row: 3; max-width: none; min-width: 0; margin: 16px 0 0; }
+.lt.layout-split .lt-settings.layout-mode { grid-column: 2; grid-row: 2 / span 2; display: flex; flex-direction: column; gap: 12px; max-width: none; min-width: 0; margin: 0; }
+.lt.layout-split .lt-settings.layout-mode > * { width: 100%; max-width: none; min-width: 0; align-self: stretch; margin: 0; }
+.lt.layout-split .lt-settings.layout-mode > .dev-tree { max-height: none; }
+@media (max-width: 1100px) {
+  .lt.layout-split .lt-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .lt.layout-split .lt-head, .lt.layout-split .lt-stage, .lt.layout-split .lt-below, .lt.layout-split .lt-settings.layout-mode { grid-column: 1; grid-row: auto; }
+  .lt.layout-split .lt-settings.layout-mode { margin-top: 16px; }
+}
+/* Ambiente da Tela ligado: a imagem do anjo no lugar da prévia */
+.stage .angel-layer { background: #000; }
+.stage .angel-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; }
+/* Ambientação: título com a chave e o seletor na coluna da prévia; os botões na coluna dos ajustes, na mesma linha */
+.scr-split { grid-template-rows: auto 1fr; row-gap: 0; }
+.scr-split > .lt-head { grid-column: 1; grid-row: 1; min-width: 0; }
+.scr-split > .scr-actions { grid-column: 2; grid-row: 1; align-self: end; margin-bottom: 18px; }
+.scr-split > .scr-left { grid-column: 1; grid-row: 2; }
+.scr-split > .scr-right { grid-column: 2; grid-row: 2; }
+@media (max-width: 1100px) {
+  .scr-split { grid-template-rows: none; }
+  .scr-split > .lt-head, .scr-split > .scr-actions, .scr-split > .scr-left, .scr-split > .scr-right { grid-column: 1; grid-row: auto; }
+  .scr-split > .scr-right { margin-top: 16px; }
+}
+/* v2.10: aviso sobre a imagem do anjo (Ambientação ligada) */
+.stage .angel-note { position: absolute; left: 14px; right: 14px; bottom: 14px; z-index: 2; display: flex; align-items: center; gap: 8px; width: fit-content; max-width: calc(100% - 28px); padding: 8px 14px; border-radius: 14px; background: rgba(8, 10, 14, .72); color: #f2f2ee; font-size: 13px; line-height: 18px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); backdrop-filter: blur(6px); }
+.stage .angel-note .gl { width: 16px; height: 16px; flex: none; }
+.lib-card.starter .lib-title { min-height: calc(2 * 28px + 11px); align-self: stretch; } /* botões Instalar na mesma altura */
+
+/* v2.11: popup de informações de uma mídia "para instalar" (library.js → starterInfo) */
+.starter-info { width: min(460px, 80vw); display: flex; flex-direction: column; gap: 12px; }
+.starter-info .si-frame { aspect-ratio: 16 / 10; border-radius: 16px; overflow: hidden; background: var(--bg2); display: flex; align-items: center; justify-content: center; }
+.starter-info .si-media { width: 100%; height: 100%; object-fit: cover; background: center/cover no-repeat; display: block; }
+.starter-info .si-desc { margin: 0; line-height: 1.5; color: #E5E7EB; }
+.starter-info .si-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; font-size: 13px; }
+.starter-info .si-row { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--hair); }
+.starter-info .si-note { font-size: 12px; line-height: 1.45; }
+/* v2.12: popup de informações dos efeitos do Descobrir (views/discover.js → previewItem), mesma ficha das mídias */
+.starter-info.fx-info { width: min(580px, 84vw); }
+.starter-info .si-section { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.starter-info .si-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* v2.12: botão Restaurar abaixo da Densidade dos pontos (views/screen.js) */
+.scr-reset { display: flex; justify-content: flex-end; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hair); }

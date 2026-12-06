@@ -60,5 +60,12 @@
   "restored": {
     "one": "{n} item restored. Files already deleted come back with the next Alado update.",
     "other": "{n} items restored. Files already deleted come back with the next Alado update."
-  }
+  },
+  "infoOpen": "View details",
+  "infoKind": "Type",
+  "infoFormat": "Format",
+  "infoSize": "Size",
+  "infoResolution": "Resolution",
+  "infoDuration": "Duration",
+  "infoNote": "Comes with Alado and doesn't take up space in your library yet. Install copies the file into it; then just pick it to use."
 }

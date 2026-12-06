@@ -72,6 +72,32 @@ function syncGatherTable(list) {
   runner.setGather(idx);
 }
 
+/**
+ * Onde cada item do layout (dispositivo, sub-dispositivo ou componente de um canal) lê a tela: os pontos dos LEDs
+ * dele no canvas (0..CANVAS_W, 0..CANVAS_H). Para os contornos de "Mostrar dispositivos" na Ambientação (v2.8).
+ * Só muda quando a tabela de amostragem muda (layout, dispositivos).
+ */
+let regionsSig = null, regionsList = null, regionsItems = null;
+export function deviceRegions() {
+  const list = currentItems();
+  if (regionsList && regionsSig === tableSig && regionsItems === list) return regionsList;
+  const out = [];
+  for (const item of list) {
+    const s = item._sampling;
+    if (!s) continue;
+    const pts = [];
+    for (let j = 0; j < s.pix.length; j++) {
+      const o = s.pix[j];
+      if (o < 0 || (s.led && s.led[j] < 0)) continue; // fora do canvas, ou célula da grade sem LED
+      const px = o / 4, x = px % CANVAS_W;
+      pts.push([x, (px - x) / CANVAS_W]);
+    }
+    if (pts.length) out.push({ key: item.key, name: item.name, pts });
+  }
+  regionsSig = tableSig; regionsItems = list; regionsList = out;
+  return out;
+}
+
 /** samples: amostras da tabela atual (ou null: ainda nenhuma, envia preto). */
 function tick(samples) {
   const now = performance.now();

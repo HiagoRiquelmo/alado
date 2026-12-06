@@ -173,11 +173,15 @@ class Duplicator {
 // ---- laço do processo
 const port = process.parentPort;
 const dup = new Duplicator();
-let running = false, fps = 30, timer = null;
+// teto de quadros por segundo (30, 60 ou 120, ajuste "Taxa de captura"). 120 só para quem pede: a maior parte dos LEDs
+// não acompanha (a placa ASUS leva ~61 ms por envio) e cada quadro a mais custa CPU; o app avisa ao escolher
+const FPS_MIN = 30, FPS_MAX = 120, FPS_DEFAULT = 60;
+let running = false, fps = FPS_DEFAULT, timer = null;
 
 // Cada volta espera o PRÓXIMO quadro do Windows (AcquireNextFrame bloqueia sem gastar CPU) e o lê assim que ele
 // existe. Antes o laço dormia até completar 1/30 s: um quadro apresentado logo depois da leitura esperava até 33 ms
-// (medido: 18 ms em média). `fps` agora é só o teto (o monitor e o conteúdo da tela é que ditam o ritmo).
+// (medido: 18 ms em média). `fps` é só o teto: abaixo dele, o monitor e o conteúdo da tela é que ditam o ritmo;
+// tela parada = nenhum quadro, nenhum trabalho.
 function loop() {
   if (!running) return;
   const t0 = Date.now();
@@ -196,7 +200,7 @@ function loop() {
 
 port.on('message', ({ data }) => {
   if (data?.type === 'start') {
-    fps = Math.max(10, Math.min(125, data.fps || 125));
+    fps = Math.max(FPS_MIN, Math.min(FPS_MAX, Number(data.fps) || FPS_DEFAULT)); // vale também com a captura já rodando
     if (data.lang) tr = createI18n(data.lang).t;
     // já capturando (a janela recarregou): só confirma
     if (running) return port.postMessage({ type: 'status', ok: true, w: dup.sw, h: dup.sh, screen: [dup.W, dup.H] });

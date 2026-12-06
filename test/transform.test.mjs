@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { cleanTransform, transformCss, DEFAULT_TRANSFORM } from '../src/common/transform.mjs';
+import { cleanTransform, transformCss, DEFAULT_TRANSFORM, fitToCover } from '../src/common/transform.mjs';
 
 test('cleanTransform: vazio vira o padrão', () => {
   assert.deepEqual(cleanTransform(undefined), { ...DEFAULT_TRANSFORM });
@@ -24,4 +24,14 @@ test('transformCss: mesma string que o papel de parede e a prévia usavam', () =
 test('o principal (CommonJS) carrega o mesmo módulo com require', () => {
   const require = createRequire(import.meta.url);
   assert.equal(require('../src/common/transform.mjs').cleanTransform, cleanTransform);
+});
+
+test('fitToCover: Inteira e Esticar viram o ajuste equivalente sobre Preencher', () => {
+  // imagem 1000×500 numa tela 1920×1080: Preencher usa 2,16; Inteira 1,92 → 1,92/2,16 = 0,889
+  assert.deepEqual(fitToCover('contain', 1000, 500, 1920, 1080, null), { sx: 0.889, sy: 0.889, rot: 0, x: 0, y: 0 });
+  // Esticar: largura 1,92/2,16 e altura 2,16/2,16; o ajuste anterior (giro, posição, esticado) é mantido
+  assert.deepEqual(fitToCover('fill', 1000, 500, 1920, 1080, { sx: 2, rot: 30, x: 0.1 }), { sx: 1.778, sy: 1, rot: 30, x: 0.1, y: 0 });
+  // já em Preencher, ou sem tamanho da mídia: nada muda
+  assert.deepEqual(fitToCover('cover', 1000, 500, 1920, 1080, { sx: 1.5 }), cleanTransform({ sx: 1.5 }));
+  assert.deepEqual(fitToCover('contain', 0, 0, 1920, 1080, null), { ...DEFAULT_TRANSFORM });
 });

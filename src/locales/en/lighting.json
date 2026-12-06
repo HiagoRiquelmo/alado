@@ -121,6 +121,7 @@
   "deviceBrightness": "Device brightness",
   "lofiOnScreen": "Ambience is on: the LEDs are following what is on your screen. Meanwhile, a little scene to keep you company.",
   "lofiOnSound": "Ambience is on: the LEDs are following your PC sound. Meanwhile, a little scene to keep you company.",
+  "angelNote": "This image is showing because Ambience is on. Turn it off and the effect preview comes back here.",
   "openScreen": "Open Ambience",
   "presetsHint": "Saves this effect's current settings under a name (e.g. \"Calm purple\") so you can come back to them later with one click.",
   "shapeHint": "Lay the strip out the way it is mounted in the case: as a U, a zigzag, around anything you like.",

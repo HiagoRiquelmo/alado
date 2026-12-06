@@ -6,13 +6,20 @@ import { h, switchEl, toast, icon as ico } from '../ui.js';
 import { t } from '../i18n.js';
 import { libraryPanel } from '../library.js';
 import { transformEditor } from '../transformEditor.js';
+import { fitToCover } from '../../../common/transform.mjs';
 
 export function renderWallpaper(root) {
   let w = null, disposed = false;
   const settings = h('div');
   const libBody = h('div', { class: 'cooler-lib' });
   // prévia da área de trabalho com o ajuste (esticar, girar, mover): mexer aqui muda o papel de parede na hora
-  const editor = transformEditor({ aspect: screen.width / screen.height, onCommit: v => window.api.wallpaper.set({ transform: v }).then(x => { w = x; }) });
+  // v2.13: o "Ajuste à tela" saiu (a prévia faz o mesmo). Quem tinha Esticar/Inteira gravado ganha, na primeira vez
+  // que a imagem carrega aqui, o ajuste equivalente sobre Preencher — o papel de parede continua igual.
+  const editor = transformEditor({ aspect: screen.width / screen.height, onCommit: v => window.api.wallpaper.set({ transform: v }).then(x => { w = x; }),
+    onMediaSize: (mw, mh) => {
+      if (!w || !w.fit || w.fit === 'cover') return;
+      patch({ fit: 'cover', transform: fitToCover(w.fit, mw, mh, screen.width, screen.height, w.transform) });
+    } });
   const previewBox = h('div', {}, h('div', { class: 'panel cooler-preview' }, h('h3', {}, t('wallpaper.preview')), editor.el));
   let current = null; // item da biblioteca que está (ou estava, se desligado) na área de trabalho
   // memória do papel de parede (26.12.13): o principal mede a cada 5 s, só enquanto esta aba está aberta
@@ -56,10 +63,6 @@ export function renderWallpaper(root) {
           if (v && !w.file) { toast(t('wallpaper.pickFirst')); renderSettings(); return; }
           patch({ enabled: v }).then(panel.refresh);
         }, t('wallpaper.enabledLabel'))),
-      h('div', { class: 'param' }, h('label', {}, t('wallpaper.fit')),
-        h('select', { class: 'input', 'aria-label': t('wallpaper.fit'), onchange: e => patch({ fit: e.target.value }) },
-          [['cover', t('wallpaper.fitCover')], ['fill', t('wallpaper.fitFill')], ['contain', t('wallpaper.fitContain')]]
-            .map(([v, l]) => h('option', { value: v, selected: (w.fit || 'cover') === v }, l)))),
       h('div', { class: 'param' }, h('label', {}, t('wallpaper.pauseFullscreen')),
         switchEl(!!w.pauseFullscreen, v => patch({ pauseFullscreen: v }), t('wallpaper.pauseFullscreen'))),
       w.pauseFullscreen ? h('div', { class: 'param', title: t('wallpaper.pauseMaximizedHint') },

@@ -121,6 +121,7 @@
   "deviceBrightness": "Brilho do dispositivo",
   "lofiOnScreen": "Ambientação ligada: os LEDs estão seguindo o que aparece na tela. Enquanto isso, uma cena para te fazer companhia.",
   "lofiOnSound": "Ambientação ligada: os LEDs estão seguindo o som do PC. Enquanto isso, uma cena para te fazer companhia.",
+  "angelNote": "Esta imagem aparece porque a Ambientação está ligada. Ao desligar, a prévia do efeito volta aqui.",
   "openScreen": "Abrir Ambientação",
   "presetsHint": "Guarda os ajustes atuais deste efeito com um nome (ex.: \"Roxo calmo\") para voltar a eles depois com um clique.",
   "shapeHint": "Deixe a fita do jeito que ela está montada no gabinete: em U, em zigue-zague, contornando o que quiser.",

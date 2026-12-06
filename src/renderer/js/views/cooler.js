@@ -8,6 +8,7 @@ import { t, has } from '../i18n.js';
 import { libraryPanel } from '../library.js';
 import { setCooler } from '../coolerStream.js';
 import { transformEditor } from '../transformEditor.js';
+import { fitToCover } from '../../../common/transform.mjs';
 
 // estados vindos de cooler:status (src/main/main.js): título em cooler.state.<estado>, texto em cooler.text.<estado>;
 // os de falha trazem o detalhe em status.error (já no idioma escolhido)
@@ -75,15 +76,25 @@ export function renderCooler(root) {
     bar.replaceChildren(h('div', { class: 'panel wp-bar cooler-bar' },
       h('div', { class: 'param' }, h('label', {}, t('cooler.show')),
         switchEl(cfg.enabled !== false, v => save({ enabled: v }), t('cooler.showLabel'))),
-      h('div', { class: 'param', title: t('cooler.brightnessHint') }, h('label', {}, t('cooler.brightness')),
-        slider({ min: 10, max: 100, value: cfg.brightness, suffix: '%', onChange: v => save({ brightness: v }) })),
-      h('button', { class: 'btn sm', title: t('cooler.fitHint'), onclick: () => save({ fit: cfg.fit === 'contain' ? 'cover' : 'contain' }) }, cfg.fit === 'contain' ? t('cooler.fitCover') : t('cooler.fitContain')),
       h('span', { class: 'grow' }),
       connPill()));
   }
 
   // prévia da tela com o ajuste (esticar, girar, mover): é o mesmo desenho que vai para o cooler (coolerStream.js)
-  const editor = transformEditor({ aspect: 1, fit: c().fit, value: c().transform, onCommit: v => save({ transform: v }) });
+  // v2.13: o Brilho da tela fica na prévia, acima de "Esticar largura" (a prévia já mostra o brilho escolhido)
+  const brightness = slider({ min: 10, max: 100, value: c().brightness, suffix: '%',
+    onInput: v => editor.setFilter(`brightness(${v / 100})`), onChange: v => save({ brightness: v }) });
+  const brightnessRow = h('div', { class: 'param', title: t('cooler.brightnessHint') }, h('label', {}, t('cooler.brightness')), brightness);
+  // v2.13: "Mostrar inteira / Preencher" saiu (a prévia faz o mesmo). Quem tinha Inteira gravado ganha, na primeira
+  // vez que a imagem carrega aqui, o ajuste equivalente sobre Preencher — a tela do cooler continua igual.
+  const screenAspect = () => { const d = status.device; return d?.width && d?.height ? [d.width, d.height] : [1, 1]; };
+  const editor = transformEditor({ aspect: 1, fit: c().fit, value: c().transform, onCommit: v => save({ transform: v }), top: brightnessRow,
+    onMediaSize: (mw, mh) => {
+      const cfg = c();
+      if (!cfg.fit || cfg.fit === 'cover') return;
+      const [W, H] = screenAspect();
+      save({ fit: 'cover', transform: fitToCover(cfg.fit, mw, mh, W, H, cfg.transform) });
+    } });
   previewBox.append(h('div', { class: 'panel cooler-preview' }, h('h3', {}, t('cooler.preview')), editor.el));
   function renderPreview() {
     if (disposed) return;
@@ -94,6 +105,7 @@ export function renderCooler(root) {
     editor.setFit(cfg.fit || 'cover');
     editor.setValue(cfg.transform);
     editor.setFilter(`brightness(${cfg.brightness / 100})`);
+    brightness.setValue(cfg.brightness);
     editor.setMedia(cfg.image ? imageUrl : null, false);
   }
 

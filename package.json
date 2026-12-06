@@ -1,7 +1,7 @@
 {
   "name": "alado",
   "productName": "Alado",
-  "version": "26.12.15",
+  "version": "2.13.0",
   "description": "Controle de iluminação RGB: efeitos, layouts, dispositivos, biblioteca e explorar.",
   "author": "Alado",
   "main": "src/main/main.js",

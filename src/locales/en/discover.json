@@ -53,5 +53,23 @@
   "restored": {
     "one": "{n} effect restored. Files already deleted come back with the next Alado update.",
     "other": "{n} effects restored. Files already deleted come back with the next Alado update."
-  }
+  },
+  "infoKindEffect": "Animated lighting effect",
+  "infoCategory": "Category",
+  "infoPublisher": "Author",
+  "infoVersion": "Version",
+  "infoVersionUpdate": "v{version} (installed: v{installed})",
+  "infoUpdated": "Updated",
+  "infoOrigin": "Source",
+  "infoOriginApp": "Comes with Alado",
+  "infoOriginLocal": "Received from a file",
+  "infoOriginOnline": "Online source: {name}",
+  "infoSettings": "Settings",
+  "infoSettingsList": "Settings you can change after applying",
+  "infoTags": "Tags",
+  "infoNone": "None",
+  "infoStatus": "Status",
+  "infoStatusNot": "Not installed",
+  "infoStatusInstalled": "Installed",
+  "infoStatusUpdate": "Update available"
 }
