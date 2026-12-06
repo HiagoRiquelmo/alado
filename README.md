@@ -28,15 +28,6 @@ Sem conta, sem nuvem e sem telemetria: tudo fica no seu PC (`%APPDATA%\Alado`).
 2. Feche SignalRGB, iCUE, Armoury Crate, ZEUS CAST e OpenRGB antes de abrir.
 3. O executável não é assinado: se o SmartScreen avisar, clique em **Mais informações → Executar assim mesmo**.
 
-## Hardware suportado
-
-- Placas-mãe ASUS Aura (LEDs da placa e canais ARGB)
-- Teclados Wooting
-- Memórias Corsair Vengeance/Dominator (via driver PawnIO oficial)
-- Placas de vídeo NVIDIA (API oficial) e AMD com controlador conhecido
-- Fitas WLED na rede (ESP32/ESP8266)
-- Tela do watercooler Gamdias (AURA GL360 LCD, CHIONE LCD)
-
 ## Criar efeitos
 
 Cada efeito é um arquivo `.html` com um canvas. Veja o guia: [Como criar efeitos](docs/criar-efeitos.md).
