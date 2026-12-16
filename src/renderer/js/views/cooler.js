@@ -81,11 +81,11 @@ export function renderCooler(root) {
   }
 
   // prévia da tela com o ajuste (esticar, girar, mover): é o mesmo desenho que vai para o cooler (coolerStream.js)
-  // v2.13: o Brilho da tela fica na prévia, acima de "Esticar largura" (a prévia já mostra o brilho escolhido)
+  // o Brilho da tela fica na prévia, acima de "Esticar largura" (a prévia já mostra o brilho escolhido)
   const brightness = slider({ min: 10, max: 100, value: c().brightness, suffix: '%',
     onInput: v => editor.setFilter(`brightness(${v / 100})`), onChange: v => save({ brightness: v }) });
   const brightnessRow = h('div', { class: 'param', title: t('cooler.brightnessHint') }, h('label', {}, t('cooler.brightness')), brightness);
-  // v2.13: "Mostrar inteira / Preencher" saiu (a prévia faz o mesmo). Quem tinha Inteira gravado ganha, na primeira
+  // "Mostrar inteira / Preencher" saiu (a prévia faz o mesmo). Quem tinha Inteira gravado ganha, na primeira
   // vez que a imagem carrega aqui, o ajuste equivalente sobre Preencher — a tela do cooler continua igual.
   const screenAspect = () => { const d = status.device; return d?.width && d?.height ? [d.width, d.height] : [1, 1]; };
   const editor = transformEditor({ aspect: 1, fit: c().fit, value: c().transform, onCommit: v => save({ transform: v }), top: brightnessRow,
@@ -111,7 +111,7 @@ export function renderCooler(root) {
 
   // o principal avisa quando conecta ou cai (reconexão automática): a tela acompanha sem precisar clicar
   const off = window.api.cooler.onState(s => {
-    if (s.connected && status.state !== 'connected') { status = { state: 'connected', device: s.device }; renderBar(); }
+    if (s.connected && status.state !== 'connected') { status = { state: 'connected', device: s.device }; renderBar(); renderPreview(); } // a proporção da prévia é a da tela achada
     else if (!s.connected && status.state === 'connected') { status = s.error && s.error.code !== 'missing' ? { state: s.error.code, device: s.device, error: s.error.message } : { state: 'missing' }; renderBar(); }
   });
   // ajustes mudados (aqui ou a imagem em uso foi excluída): barra, prévia e selo "No cooler" acompanham

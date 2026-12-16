@@ -10,7 +10,6 @@ const { transformModule } = require('../src/engine/transform');
 test('protocolo do motor: comandos do principal não são da janela', () => {
   for (const c of ['init', 'config', 'settings', 'frame', 'shutdown', 'resume']) assert.ok(!engine.UI_COMMANDS.includes(c), c);
   assert.ok(engine.STATE_MESSAGES.every(m => !engine.EVENT_MESSAGES.includes(m)));
-  assert.equal(engine.WLED_MAX_LEDS, 4096);
 });
 
 test('auxiliar da RAM: nome da tarefa (compatibilidade) e linha de comando de ida e volta', () => {
@@ -53,16 +52,15 @@ test('peças comuns dos provedores', () => {
 });
 
 test('conversão de plugins ES para o contexto vm', () => {
-  const src = `import { a, b as c } from "@SignalRGB/x";\nimport D from './d.js';\nimport * as E from "@Alado/e";\nexport function Name() { return 1; }\nexport const K = 2;\nexport default class Z {}\nconst q = 1; export { q as Q };`;
+  const src = `import { a, b as c } from "@SignalRGB/x";\nimport D from './d.js';\nimport * as E from "@Alado/e";\nexport function Name() { return 1; }\nexport const K = 2;\nexport default class Z {}\nconst q = 1; export { q as Q };\nexport const seen = [a, c, D, E.a];`;
   const { code } = transformModule(src);
-  assert.match(code, /const \{ a, b: c \} = __require\("@SignalRGB\/x"\);/);
-  assert.match(code, /const D = __require\(".\/d.js"\).default \?\? __require\(".\/d.js"\);/);
-  assert.match(code, /const E = __require\("@Alado\/e"\);/);
   const __exports = {};
-  const __require = () => ({ a: 1, b: 2, default: 3 });
+  const mods = { '@SignalRGB/x': { a: 1, b: 2 }, './d.js': { default: 3 }, '@Alado/e': { a: 4 } };
+  const __require = id => mods[id];
   new Function('__exports', '__require', code)(__exports, __require);
   assert.equal(__exports.Name(), 1);
   assert.equal(__exports.K, 2);
+  assert.deepEqual([...__exports.seen], [1, 2, 3, 4]);
   assert.equal(__exports.Q, 1);
   assert.equal(typeof __exports.default, 'function');
 });

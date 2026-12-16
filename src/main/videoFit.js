@@ -9,9 +9,9 @@ const path = require('path');
 const os = require('os');
 const { spawn } = require('child_process');
 const { isMp4 } = require('./library');
+const { samePath } = require('../common/files');
 
 const SCRIPT = path.join(__dirname, 'transcode.ps1');
-const samePathLoose = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 // só vale a pena com ganho de verdade: o vídeo precisa ter pelo menos 1,5× os pixels que o monitor pede
 const MIN_SAVING = 1.5;
 
@@ -89,6 +89,7 @@ class VideoFit {
   constructor(libraryDir) {
     this.dir = path.join(libraryDir, 'otimizados');
     this.running = null;   // caminho da cópia sendo feita agora
+    this.queue = Promise.resolve();
     this.failed = new Set(); // não tenta de novo nesta abertura do app
   }
 
@@ -141,30 +142,51 @@ class VideoFit {
     const size = video && targetSize(video, displays, fit, zoom);
     if (!size) return 'not-needed';
     const copy = this.copyPath(item.id, size);
-    if (playing && samePathLoose(playing, copy)) return 'in-use';
+    if (samePath(playing, copy)) return 'in-use';
     if (fs.existsSync(copy)) return 'ready';
     if (this.running === copy) return 'making';
     return this.failed.has(copy) ? 'failed' : 'pending';
   }
 
-  /** Faz a cópia (uma por vez, prioridade baixa). Resolve com o caminho dela ou null. */
-  make({ item, src, copy, size, video }) {
-    if (this.running) return Promise.resolve(null);
-    this.running = copy;
+  /**
+   * Faz a cópia (uma por vez, prioridade baixa; as outras esperam a vez). Resolve com o caminho dela ou null.
+   * wanted(): chegada a vez, ela ainda serve? (a pessoa pode ter trocado ou excluído o vídeo enquanto esperava)
+   */
+  make(job, wanted = () => true) {
+    const run = this.queue.then(() => {
+      if (fs.existsSync(job.copy)) return job.copy;
+      return this.failed.has(job.copy) || !wanted() || !fs.existsSync(job.src) ? null : this.encode(job);
+    }).catch(e => { console.error('Papel de parede (cópia):', e.message); this.running = null; return null; });
+    this.queue = run;
+    return run;
+  }
+
+  /** Para a cópia deste item que está sendo feita e espera o codificador soltar o vídeo original (para poder excluir). */
+  async cancel(id) {
+    const job = this.encoding;
+    if (job?.id !== id) return;
+    job.cancelled = true;
+    try { job.proc.kill(); } catch {}
+    await job.finished;
+  }
+
+  encode({ item, src, copy, size, video }) {
     fs.mkdirSync(this.dir, { recursive: true });
     const tmp = path.join(this.dir, 'parcial-' + path.basename(copy)); // fora do padrão <id>-*: removeCopies não apaga
     // ~0,17 bit por pixel: o mesmo nível de qualidade que o original 4K tem por pixel (SSIM 0,99 contra o original
     // reduzido); nunca mais do que o próprio original
     const srcBitrate = video.seconds > 0 ? fs.statSync(src).size * 8 / video.seconds : Infinity;
+    this.running = copy;
     const bitrate = Math.round(Math.max(4e6, Math.min(size.width * size.height * video.fps * 0.17, srcBitrate)));
-    return new Promise(resolve => {
+    const job = this.encoding = { id: item.id };
+    return job.finished = new Promise(resolve => {
       const done = ok => {
-        this.running = null;
+        this.running = this.encoding = null;
         if (ok && fs.existsSync(tmp) && fs.statSync(tmp).size > 0) {
           try { this.removeCopies(item.id); fs.renameSync(tmp, copy); return resolve(copy); } catch {}
         }
         try { fs.rmSync(tmp, { force: true }); } catch {}
-        this.failed.add(copy);
+        if (!job.cancelled) this.failed.add(copy);
         resolve(null);
       };
       let p;
@@ -173,6 +195,7 @@ class VideoFit {
           '-In', src, '-Out', tmp, '-W', String(size.width), '-H', String(size.height), '-Fps', String(video.fps), '-Bitrate', String(bitrate)],
         { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
       } catch { return done(false); }
+      job.proc = p;
       try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
       let out = '';
       p.stdout.on('data', d => { out += d; });

@@ -43,8 +43,8 @@ function fromRgbStudio({ app, dataDir }) {
 /**
  * 26.12.6: "Hydraflow" virou "Alado". O nome do app muda a pasta de dados (%APPDATA%\Hydraflow → %APPDATA%\Alado) e a
  * de Documentos. Tudo é COPIADO uma vez (as pastas antigas não são apagadas nem alteradas: a pessoa apaga se quiser).
- * O instalador roda "Alado.exe --setup-ram" antes da primeira abertura e já cria um config.json novo (início com o
- * Windows, RAM ativada): por isso a marca de "já migrou" é um arquivo próprio, e essas duas escolhas novas valem.
+ * O instalador roda "Alado.exe --setup-ram" antes da primeira abertura e já cria um config.json novo (com a RAM
+ * ativada): por isso a marca de "já migrou" é um arquivo próprio, e essa escolha nova vale.
  */
 function fromHydraflow({ app, dataDir }) {
   try {
@@ -71,11 +71,10 @@ function fromHydraflow({ app, dataDir }) {
         const text = fs.readFileSync(p, 'utf8').split(esc(oldData)).join(esc(dataDir)).split(esc(oldDocs)).join(esc(newDocs));
         fs.writeFileSync(p, text);
       }
-      // escolhas que o instalador da 26.12.6 acabou de fazer continuam valendo
+      // a RAM que o instalador acabou de ativar continua ativada
       if (fresh) {
         const cfg = readCfg(path.join(dataDir, 'config.json'));
         if (cfg) {
-          if (fresh.app && 'startWithWindows' in fresh.app) cfg.app = { ...cfg.app, startWithWindows: fresh.app.startWithWindows };
           if (fresh.ram?.enabled) cfg.ram = { ...cfg.ram, enabled: true };
           fs.writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify(cfg, null, 2));
         }

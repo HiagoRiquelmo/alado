@@ -1,8 +1,8 @@
-// Prévia da Ambientação (modo Tela, v2.8): o que os LEDs veem agora, como uma tela coberta por uma grade de pontos.
+// Prévia da Ambientação (modo Tela): o que os LEDs veem agora, como uma tela coberta por uma grade de pontos.
 // Cada ponto tem a cor da miniatura que a captura já produz para os LEDs (com o Detalhe, a Saturação e o Brilho
 // escolhidos): com Detalhe baixo os pontos se juntam em poucas cores, com Detalhe alto seguem a tela de perto.
 // Com "Mostrar dispositivos" ligado, um contorno marca a área da tela que cada dispositivo lê, seguindo a forma real
-// dos LEDs dele (v2.9: antes era uma cápsula em volta de tudo; agora um teclado vira um retângulo com os recortes das
+// dos LEDs dele (antes era uma cápsula em volta de tudo; agora um teclado vira um retângulo com os recortes das
 // teclas que faltam, uma fita moldada em U vira um U).
 //
 // Custo: nenhuma captura extra (usa a miniatura do ScreenFrame, ~40×25 pixels). A grade (64×40 pontos no padrão) sai de
@@ -14,7 +14,7 @@
 import { CANVAS_W, CANVAS_H } from './canvas.js';
 
 const FRAME_MS = 1000 / 30;
-// v2.11: densidade da grade escolhida na aba (abaixo da Taxa de captura), da mais baixa à mais alta; todas em 16:10,
+// densidade da grade escolhida na aba (abaixo da Taxa de captura), da mais baixa à mais alta; todas em 16:10,
 // a mesma proporção da tela do layout. 'high' (64×40) era a grade fixa até a v2.10 e continua o padrão.
 export const DOT_DENSITIES = { low: [24, 15], medium: [40, 25], high: [64, 40], max: [96, 60] };
 export const DEFAULT_DENSITY = 'high';
@@ -97,7 +97,7 @@ export function createLedPreview(canvas, { getState, hidden = () => false, densi
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     ctx.fillStyle = COLORS.wall; ctx.fillRect(0, 0, W, H);
 
-    // 1. brilho na parede: a grade borrada além da moldura. v2.9: a imagem do brilho tem uma margem vazia em volta e o
+    // 1. brilho na parede: a grade borrada além da moldura. A imagem do brilho tem uma margem vazia em volta e o
     // desfoque acontece dentro dela, então o brilho se apaga aos poucos (antes terminava num retângulo de borda dura)
     if (lit) {
       const cw = r.w / COLS, ch = r.h / ROWS;

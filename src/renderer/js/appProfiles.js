@@ -1,4 +1,4 @@
-// Perfis por programa (26.12.14), lado da janela: o principal (src/main/appProfiles.js) avisa qual perfil vale agora;
+// Perfis por programa, lado da janela: o principal (src/main/appProfiles.js) avisa qual perfil vale agora;
 // aqui o efeito é trocado e, quando o último perfil sai, volta EXATAMENTE o que tocava antes: o efeito, os ajustes
 // dele (um preset aplicado pelo perfil sobrescreve os ajustes guardados) e a troca automática/playlist, que fica
 // pausada enquanto houver perfil ativo. O "antes" fica gravado (profiles.saved): app fechado no meio de um perfil
@@ -15,8 +15,6 @@ const icons = new Map(); // exe -> dataURL (o principal lê do Windows uma vez p
 const profileList = () => app.store.profiles?.list || [];
 const saved = () => app.store.profiles?.saved || null;
 const clone = v => (v == null ? null : JSON.parse(JSON.stringify(v)));
-// ids de efeito têm "." (".html") e o caminho do store usa "." como separador: grava o objeto inteiro
-const saveParams = () => set('effectParams', app.store.effectParams, { silent: true });
 
 function saveList(list) {
   set('profiles', { ...(app.store.profiles || {}), list }, { silent: true });
@@ -43,7 +41,7 @@ async function leave() {
   for (const [id, params] of Object.entries(s.params || {})) {
     if (params == null) delete app.store.effectParams[id]; else app.store.effectParams[id] = params;
   }
-  saveParams();
+  pb.saveEffectParams();
   set('profiles.saved', null, { silent: true });
   const fx = effectById(s.effect) || pb.fallbackEffect();
   if (fx) await pb.applyEffect(fx.id, { keepTimer: true });

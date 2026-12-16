@@ -10,20 +10,23 @@ function create(ctx) {
   let client = null;
   const status = statusHolder(ctx.send, 'ram', { connected: false });
   // Cada gravação de cor num pente prende o processador do auxiliar por alguns ms (o driver espera o SMBus terminar):
-  // a 30/s em dois pentes isso era ~16% de um núcleo. Então: no máximo 25/s, e diferenças que o olho não vê (até 3
-  // níveis de 255 em cada canal) não regravam — só a cada 300 ms, para a cor não ficar presa levemente errada.
+  // a 30/s em dois pentes isso era ~16% de um núcleo. Então: no máximo 25/s, e quanto menor a diferença para o que o
+  // pente já mostra (maior canal, em níveis de 255), mais ela pode esperar. Uma transição lenta anda em passos que o
+  // olho não separa; um clarão ou batida vai na hora.
   const due = rateLimit(40);
-  const SMALL = 3, SMALL_REFRESH_MS = 300;
+  const WAIT = [[3, 300], [8, 90]]; // [diferença até, espera em ms]
+  const RETRY_MS = 500; // depois de uma gravação que falhou
   const last = new Map(); // id → { rgb, at } última gravação
   const sent = {
-    /** 'send' | 'same' (nada a fazer) | 'wait' (diferença pequena: regrava quando os 300 ms passarem) */
+    /** 'send' | 'same' (nada a fazer) | 'wait' (diferença pequena: regrava quando a espera dela passar) */
     worth(id, rgb, now) {
       const prev = last.get(id);
       if (prev && prev.rgb.length === rgb.length) {
         let max = 0;
         for (let i = 0; i < rgb.length; i++) { const d = Math.abs(rgb[i] - prev.rgb[i]); if (d > max) max = d; }
         if (max === 0) return 'same';
-        if (max <= SMALL && now - prev.at < SMALL_REFRESH_MS) return 'wait';
+        const step = WAIT.find(([diff]) => max <= diff);
+        if (step && now - prev.at < step[1]) return 'wait';
       }
       last.set(id, { rgb, at: now });
       return 'send';
@@ -54,7 +57,12 @@ function create(ctx) {
         if (m.type === 'hello') hello(m);
         else if (m.type === 'error') {
           const rt = state.devices.get(idOf(m.addr));
-          if (rt) { rt.errorAt = Date.now(); if (rt.error !== m.error) { rt.error = m.error; ctx.publish(rt); } }
+          if (rt) {
+            // a cor não chegou ao pente: manda de novo daqui a pouco (barramento ocupado costuma ser passageiro)
+            sent.forget(rt.id); rt.fresh = true;
+            rt.errorAt = performance.now();
+            if (rt.error !== m.error) { rt.error = m.error; ctx.publish(rt); }
+          }
         }
       },
       onClose: () => {
@@ -80,7 +88,9 @@ function create(ctx) {
     render(now) {
       if (!client || !due(now)) return;
       for (const rt of mine()) {
-        if (rt.status !== 'running' || !rt.fresh) continue;
+        if (rt.status !== 'running' || !rt.fresh || now - rt.errorAt < RETRY_MS) continue;
+        // o auxiliar só avisa quando falha: erro que não se repetiu em 3 s de envios já passou
+        if (rt.error && now - rt.errorAt > 3000) { rt.error = null; ctx.publish(rt); }
         const colors = sampleLeds(state.frames[rt.id]?.device, rt.desc.ledPositions);
         if (!colors.length) continue;
         const rgb = colors.flat();
@@ -88,8 +98,6 @@ function create(ctx) {
         rt.fresh = w === 'wait';
         if (w !== 'send') continue;
         client.send({ cmd: 'colors', addr: rt.dimm.addr, rgb });
-        // o auxiliar só avisa quando falha: erro que não se repetiu em 3 s de envios já passou
-        if (rt.error && now - rt.errorAt > 3000) { rt.error = null; ctx.publish(rt); }
       }
     },
     publish: rt => ({

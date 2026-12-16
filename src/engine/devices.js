@@ -6,6 +6,7 @@
 //   start()                    primeira detecção (placas de vídeo); os plugins aparecem pelo configure(pluginFolders)
 //   configure(payload)         ajustes vindos do app (init e 'config'); cada um lê só a própria chave
 //   poll()                     a cada 5 s: reconectar / procurar aparelhos novos
+//   usbChanged()               o Windows avisou que um aparelho entrou ou saiu
 //   rescan()                   o usuário pediu para procurar de novo (e na volta da suspensão)
 //   render(now)                manda ao hardware os quadros novos (rt.fresh) dos seus dispositivos
 //   publish(rt)                { plugin, endpoint, descriptor } para a janela

@@ -2,7 +2,6 @@
   "installFailed": "Installation failed",
   "updated": "{name} updated",
   "installed": "{name} installed",
-  "byVersion": "by {publisher} · v{version}",
   "previewNote": "Preview: the effect runs isolated and doesn't change your devices.",
   "installApply": "Install and apply",
   "preview": "Preview",

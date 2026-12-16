@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, utilityProcess, powerMonitor, nativeTheme, net, Tray, Menu, nativeImage, desktopCapturer, screen, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, utilityProcess, powerMonitor, nativeTheme, net, Tray, Menu, nativeImage, desktopCapturer, screen, globalShortcut, MessageChannelMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -46,6 +46,17 @@ if (helperMode) {
 // processo do papel de parede animado (iniciado pelo próprio app; tem a placa de vídeo ligada).
 if (process.argv.some(a => a.startsWith('--alado-wallpaper='))) { require('../wallpaper/wallpaperMain'); return; }
 
+// Chamado pelo desinstalador (build/installer.nsh): desfaz o que o app registrou no Windows e sai.
+if (process.argv.includes('--uninstall')) {
+  app.whenReady().then(async () => {
+    const target = { path: process.execPath, args: ['--hidden'] };
+    if (app.getLoginItemSettings(target).launchItems?.some(i => i.name === 'Alado')) app.setLoginItemSettings({ openAtLogin: false, name: 'Alado', ...target });
+    await new RamSupport({ app, net, dataDir: app.getPath('userData') }).removeTask().catch(() => {});
+    app.exit(0);
+  });
+  return;
+}
+
 // Chamado pelo instalador (build/installer.nsh): deixa o RGB das memórias pronto já na instalação — driver e
 // módulos oficiais que vêm dentro do app, uma única permissão do Windows — e sai. Sem janela, sem motor.
 if (process.argv.includes('--setup-ram')) {
@@ -54,8 +65,8 @@ if (process.argv.includes('--setup-ram')) {
     const log = msg => { try { fs.mkdirSync(path.join(dataDir, 'logs'), { recursive: true }); fs.appendFileSync(path.join(dataDir, 'logs', 'alado.log'), `[${new Date().toISOString()}] instalador: ${msg}\n`); } catch {} };
     try {
       const r = await new RamSupport({ app, net, dataDir }).preinstall(path.join(process.resourcesPath, 'pawnio'));
-      // instalar = querer o app na bandeja cuidando dos LEDs: começa junto com o Windows
-      const s = new Store(dataDir); s.set('app.startWithWindows', true); if (r.ok) s.set('ram.enabled', true); s.saveNow();
+      // "Iniciar com o Windows" já vem ligado nos padrões; numa atualização vale o que a pessoa escolheu
+      const s = new Store(dataDir); if (r.ok) s.set('ram.enabled', true); s.saveNow();
       log(r.ok ? 'RGB das memórias ativado' : `RGB das memórias não ativado: ${r.error}`);
     } catch (e) { log(`erro na ativação da RAM: ${e.message}`); }
     app.exit(0);
@@ -101,10 +112,16 @@ const engineCache = {};
 app.on('second-instance', () => showWindow());
 
 const USER = (() => {
-  const base = path.join(app.getPath('documents'), 'Alado');
-  const dirs = { base, effects: path.join(base, 'Effects'), plugins: path.join(base, 'Plugins'), components: path.join(base, 'Components') };
-  for (const d of Object.values(dirs)) fs.mkdirSync(d, { recursive: true });
-  return dirs;
+  const make = base => {
+    const dirs = { base, effects: path.join(base, 'Effects'), plugins: path.join(base, 'Plugins'), components: path.join(base, 'Components') };
+    for (const d of Object.values(dirs)) fs.mkdirSync(d, { recursive: true });
+    return dirs;
+  };
+  try { return make(path.join(app.getPath('documents'), 'Alado')); }
+  catch (e) { // Documentos protegida (Acesso controlado a pastas) ou numa unidade que não está ligada: o app abre assim mesmo
+    console.error('Pasta Documentos indisponível, usando a pasta de dados:', e.message);
+    return make(path.join(DATA, 'Documentos'));
+  }
 })();
 
 // prioridade: plugins do usuário > pastas extras > plugins próprios incluídos no app
@@ -127,7 +144,7 @@ const engineConfigAll = () => Object.fromEntries(Object.entries(engineConfig).ma
 /** RAM recém-ativada ou auxiliar de pé de novo: o motor conecta já, sem esperar a próxima varredura (5 s). */
 const engineConnectRam = () => engineSend('config', { ram: engineConfig.ram() });
 
-// v2.12: o "Em destaque" do Descobrir muda a cada vez que o PC liga. Conta como ligação nova: o Windows ter ligado em
+// O "Em destaque" do Descobrir muda a cada vez que o PC liga. Conta como ligação nova: o Windows ter ligado em
 // outro horário (tempo ligado do sistema) ou o app ter aberto junto com o Windows (--hidden) — com a Inicialização
 // Rápida do Windows, desligar e ligar não zera o tempo ligado, mas o app abre de novo com o Windows. Sorteia entre os
 // efeitos ainda não instalados, nunca repetindo o destaque anterior (quando há outro para escolher).
@@ -135,7 +152,7 @@ let featuredPickedThisRun = false;
 function pickFeatured(out) {
   const boot = Math.round((Date.now() - require('os').uptime() * 1000) / 60000); // minuto em que o Windows ligou
   const cands = out.items.filter(i => !i.installed).map(i => i.key);
-  const saved = store.get('featured') || {};
+  const saved = store.get('featured');
   const newBoot = typeof saved.boot !== 'number' || Math.abs(saved.boot - boot) > 2;
   const newLogin = process.argv.includes('--hidden') && !featuredPickedThisRun;
   let key = saved.key || null;
@@ -183,6 +200,14 @@ function setCaptureExcluded(on) {
 }
 let captureExcluded = false;
 
+/** Canal direto entre a janela e um processo auxiliar (motor ou captura): os quadros não passam por aqui. */
+function linkDirect(proc, channel) {
+  if (!proc || !win || win.isDestroyed()) return;
+  const { port1, port2 } = new MessageChannelMain();
+  proc.postMessage({ type: 'direct' }, [port1]);
+  win.webContents.postMessage(channel, null, [port2]);
+}
+
 function startCapture(fps) {
   setCaptureExcluded(true);
   return new Promise(resolve => {
@@ -191,9 +216,9 @@ function startCapture(fps) {
       // parar e ligar de novo em menos de 500 ms: o processo antigo sai depois que o novo já existe — esse não conta
       p.on('exit', () => { if (captureProc === p) { captureProc = null; setCaptureExcluded(false); toRenderer('screen:nativeStatus', { ok: false, error: t('main.captureStopped') }); } });
       p.on('message', m => {
-        if (m.type === 'frame') toRenderer('screen:frame', m); // a janela pode já ter sido destruída (reinício, saída)
-        else if (m.type === 'status') { toRenderer('screen:nativeStatus', m); p.pending?.(m); p.pending = null; }
+        if (m.type === 'status') { toRenderer('screen:nativeStatus', m); p.pending?.(m); p.pending = null; }
       });
+      linkDirect(p, 'direct:screen');
     }
     const timer = setTimeout(() => resolve({ ok: false, error: t('main.captureNoAnswer') }), 5000);
     // dois pedidos seguidos: a resposta do processo vale para os dois (o primeiro não pode cair no "sem resposta")
@@ -215,9 +240,9 @@ function appMemory() {
     out[kind] += bytes;
   }
   const wp = wallpaper.pid() ? processTreeMemory(wallpaper.pid()) : null;
-  if (wp) out.wallpaper = wp.bytes;
+  out.wallpaper = wp || 0;
   const total = out.window + out.engine + out.wallpaper + out.other;
-  return { window: mb(out.window), engine: mb(out.engine), wallpaper: wp ? mb(out.wallpaper) : null, other: mb(out.other), total: mb(total) };
+  return { window: mb(out.window), engine: mb(out.engine), wallpaper: wp === null ? null : mb(wp), other: mb(out.other), total: mb(total) };
 }
 
 // ---- biblioteca de mídia (src/main/library.js): imagens, GIFs e vídeos do papel de parede e do cooler
@@ -253,6 +278,7 @@ const starter = createStarterMedia({
   store, setConfig: (k, v) => setConfig(k, v), library, nativeImage, deleteFiles: app.isPackaged
 });
 
+let bootEffects = null;
 function buildCatalog() {
   // ids das pastas extras não podem depender da posição na lista: favoritos, playlists e ajustes usam essas ids
   const extraKey = dir => 'extra-' + crypto.createHash('sha1').update(path.resolve(dir).toLowerCase()).digest('hex').slice(0, 8);
@@ -319,8 +345,10 @@ function startEngine() {
     toRenderer('engine', { type: 'error', payload: t('main.engineExited', { code }) });
     engine = null;
     engineFails = Date.now() - engineStartedAt > 60000 ? 0 : engineFails + 1;
-    if (!quitting) setTimeout(startEngine, Math.min(60000, 1500 * 2 ** Math.max(0, engineFails - 1)));
+    // o auxiliar da RAM sai sozinho se o motor demora a voltar
+    if (!quitting) setTimeout(() => { startEngine(); resumeRam(); }, Math.min(60000, 1500 * 2 ** Math.max(0, engineFails - 1)));
   });
+  linkDirect(engine, 'direct:engine');
   engine.postMessage({
     type: 'init',
     payload: {
@@ -334,12 +362,12 @@ function startEngine() {
 
 function engineSend(type, payload) { if (engine) engine.postMessage({ type, payload }); }
 
-function stopEngine(suspending = false) {
+function stopEngine() {
   return new Promise(resolve => {
     if (!engine) return resolve();
-    const t = setTimeout(resolve, 2000);
-    engine.once('stopped', () => { clearTimeout(t); resolve(); });
-    engineSend('shutdown', { suspending });
+    const timer = setTimeout(resolve, 2000);
+    engine.once('stopped', () => { clearTimeout(timer); resolve(); });
+    engineSend('shutdown', { suspending: false });
   });
 }
 
@@ -362,7 +390,7 @@ function createTray() {
   trayMenu();
   tray.on('click', showWindow);
 }
-// 26.12.14: o menu mostra o estado (pausado, desligado, brilho), que a janela informa ('tray:state'). Ele só é refeito
+// O menu mostra o estado (pausado, desligado, brilho), que a janela informa ('tray:state'). Ele só é refeito
 // quando esse estado ou o idioma muda, nunca por tempo.
 let trayState = { paused: false, off: false, brightness: 100 };
 function trayMenu() {
@@ -389,7 +417,7 @@ function setTrayState(s) {
   trayMenu();
 }
 
-// 26.12.14 atalhos globais (Ajustes; desligados por padrão). RegisterHotKey do Windows: sem polling; se outro programa já
+// Atalhos globais (Ajustes; desligados por padrão). RegisterHotKey do Windows: sem polling; se outro programa já
 // tem a combinação, o registro falha e a tela mostra "em uso". Não tenta de novo sozinho.
 const SHORTCUT_ACTIONS = ['next', 'prev', 'brightUp', 'brightDown', 'allOff'];
 let shortcutStatus = {};
@@ -412,7 +440,7 @@ function registerShortcuts() {
   toRenderer('shortcuts:status', status);
 }
 
-// 26.12.14 perfis por programa (src/main/appProfiles.js): o principal decide qual vale, a janela troca o efeito
+// Perfis por programa (src/main/appProfiles.js): o principal decide qual vale, a janela troca o efeito
 let profiles = null;
 function profileIcon(exe) {
   return app.getFileIcon(exe, { size: 'normal' }).then(img => img.isEmpty() ? null : img.toDataURL()).catch(() => null);
@@ -429,11 +457,11 @@ function applyLanguage() {
 const i18nPayload = () => ({ lang: i18n.lang, dict: i18n.dict, base: i18n.base, langs: LANGS });
 
 function createWindow() {
-  // 26.12.11: "Seguir o Windows" (Ajustes) deixa o Chromium ler o tema do sistema (prefers-color-scheme na janela)
+  // "Seguir o Windows" (Ajustes) deixa o Chromium ler o tema do sistema (prefers-color-scheme na janela)
   nativeTheme.themeSource = store.get('ui.themeFollow') ? 'system' : 'dark';
   const startHidden = process.argv.includes('--hidden');
   win = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 720, minHeight: 560, // 26.12.12: cabe em meia tela (encaixe do Windows)
+    width: 1440, height: 900, minWidth: 720, minHeight: 560, // cabe em meia tela (encaixe do Windows)
     backgroundColor: '#0b0f1a',
     title: 'Alado',
     icon: fs.existsSync(iconPath()) ? iconPath() : undefined,
@@ -454,19 +482,41 @@ function createWindow() {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', e => e.preventDefault());
+  win.hookWindowMessage(0x0219, onUsbChange); // WM_DEVICECHANGE: chega também com a janela escondida na bandeja
   win.on('hide', onHidden);
   win.on('minimize', onHidden);
   win.on('show', onShown);
   win.on('restore', onShown);
+  win.on('blur', watchCover);
+  win.on('focus', checkCover);
   // versículo novo na barra lateral sempre que a janela volta (minimizada ou na bandeja); ao abrir a janela já sorteia um
   win.on('show', () => toRenderer('window:verse'));
+  win.webContents.on('did-finish-load', () => { linkDirect(engine, 'direct:engine'); linkDirect(captureProc, 'direct:screen'); });
   win.webContents.on('did-start-loading', () => wallpaper.watchMemory(false)); // janela recarregada: a aba pede de novo
   win.on('restore', () => toRenderer('window:verse'));
   if (startHidden) win.webContents.once('did-finish-load', onHidden);
   win.on('close', e => {
-    // fechar a janela mantém a iluminação rodando na bandeja
-    if (!quitting && store.get('app.closeToTray') !== false) { e.preventDefault(); win.hide(); }
+    e.preventDefault();
+    if (quitting) return; // já está saindo: quem fecha a janela é o app.exit, depois de parar cooler e motor
+    // fechar a janela mantém a iluminação rodando na bandeja; com isso desligado em Ajustes, fecha o app inteiro (o
+    // efeito roda na janela: só o motor de pé deixaria os LEDs congelados)
+    if (store.get('app.closeToTray')) win.hide(); else app.quit();
   });
+  // Windows desligando ou saindo da conta: o 'before-quit' não acontece. Grava os ajustes e dá tempo aos plugins de
+  // deixarem o aparelho no modo "Ao fechar o app".
+  win.on('session-end', () => {
+    quitting = true;
+    try { store.saveNow(); } catch {}
+    engineSend('shutdown', { suspending: false });
+  });
+}
+
+// Aparelho ligado ou desligado: o Windows manda uma rajada de avisos. O motor procura quando ela assenta e de novo 2 s
+// depois (há aparelho que aparece antes de responder).
+let usbTimers = [];
+function onUsbChange() {
+  usbTimers.forEach(clearTimeout);
+  usbTimers = [250, 2250].map(ms => setTimeout(() => engineSend('usbChanged', {}), ms));
 }
 
 // Escondida (bandeja) ou minimizada por um tempo: a interface desmonta a tela atual e
@@ -485,6 +535,28 @@ function onShown() {
   toRenderer('window:background', false);
 }
 
+// Aberta, mas atrás de um jogo ou vídeo em tela cheia no mesmo monitor: ninguém vê a tela, então vale o mesmo que
+// escondida. Confere uma vez por segundo, só enquanto a janela está visível e sem foco.
+let coverTimer = null, covered = false;
+function watchCover() { if (process.platform === 'win32') coverTimer ||= setInterval(checkCover, 1000); }
+function checkCover() {
+  const visible = win.isVisible() && !win.isMinimized();
+  const now = visible && !win.isFocused() && behindFullscreen();
+  if (!visible || win.isFocused()) { clearInterval(coverTimer); coverTimer = null; }
+  if (now === covered) return;
+  covered = now;
+  if (covered) onHidden(); else if (visible) onShown();
+}
+function behindFullscreen() {
+  try {
+    const b = win.getContentBounds(); // sem a moldura: maximizada, ela passa uns 8 px para o monitor ao lado
+    const touched = screen.getAllDisplays().map(d => d.bounds)
+      .filter(m => b.x < m.x + m.width && b.x + b.width > m.x && b.y < m.y + m.height && b.y + b.height > m.y)
+      .map(m => screen.dipToScreenRect(null, m));
+    return touched.length > 0 && require('../wallpaper/desktop').coveredMonitors(touched, 'window').size === touched.length;
+  } catch { return false; }
+}
+
 function trimMemory() {
   if (process.platform !== 'win32') return;
   const failed = app.getAppMetrics().filter(m => !trimWorkingSet(m.pid)).length;
@@ -494,31 +566,49 @@ function trimMemory() {
 // Cópia de build (dist\win-unpacked) ou app sem empacotar: não é a instalação de verdade. Ela NUNCA registra a
 // inicialização com o Windows — antes registrava, e no boot abria a cópia da pasta de build (recriada a cada
 // "npm run dist", sem a tarefa da RAM), que ainda tomava a instância única do app instalado.
+// A versão portátil roda de uma pasta temporária que some ao fechar: o Windows e o reinício abrem o .exe original.
+const PORTABLE_EXE = process.env.PORTABLE_EXECUTABLE_FILE || null;
 const isBuildCopy = () => !app.isPackaged || /[\\/]win-unpacked[\\/]/i.test(process.execPath);
 let loginItemOn = null; // o que já foi registrado no Windows (mudar o idioma ou a GPU não registra de novo)
-function applyLoginItem() {
+async function applyLoginItem() {
   if (isBuildCopy()) return;
   const on = !!store.get('app.startWithWindows');
   if (on === loginItemOn) return;
+  const opening = loginItemOn === null;
   loginItemOn = on;
   // Compatibilidade (não renomear): entradas de inicialização com os nomes antigos saem sempre, para não sobrar
   // caminho velho — 'electron.app.Hydraflow' era o padrão do Electron, compartilhado por todas as cópias, e
   // 'Hydraflow' o nome do app até a 26.12.5.
   app.setLoginItemSettings({ openAtLogin: false, name: 'electron.app.Hydraflow' });
   app.setLoginItemSettings({ openAtLogin: false, name: 'Hydraflow' });
-  app.setLoginItemSettings({ openAtLogin: on, name: 'Alado', path: process.execPath, args: ['--hidden'] });
+  const target = { path: PORTABLE_EXE || process.execPath, args: ['--hidden'] };
+  if (opening && on) {
+    // já registrado: não grava de novo, porque gravar religaria o que a pessoa desativou no Gerenciador de Tarefas.
+    // A portátil também não toma o lugar do Alado instalado.
+    if (app.getLoginItemSettings(target).launchItems?.some(i => i.name === 'Alado')) return;
+    if (PORTABLE_EXE) { // o Electron só mostra as entradas deste .exe: a do instalado vem do registro
+      const cmd = await regValue('HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'Alado') || '';
+      const exe = cmd.match(/^"([^"]+)"|^(.+?\.exe)/i);
+      if (loginItemOn !== on || (exe && fs.existsSync(exe[1] || exe[2]))) return; // (o ajuste pode ter mudado durante a leitura)
+    }
+  }
+  app.setLoginItemSettings({ openAtLogin: on, name: 'Alado', ...target });
 }
 
 // ---- log em disco (logs/alado.log): o que o app e o motor disseram, para entender um boot que deu errado
-const LOG_FILE = path.join(DATA, 'logs', 'alado.log');
+// No máximo dois arquivos de ~512 KB: passou disso, o atual vira .1 (o app fica semanas aberto, conferir só ao abrir não basta)
+const LOG_FILE = path.join(DATA, 'logs', 'alado.log'), LOG_MAX = 512 * 1024;
 (function startFileLog() {
-  try {
-    fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true });
-    if (fs.existsSync(LOG_FILE) && fs.statSync(LOG_FILE).size > 512 * 1024) fs.renameSync(LOG_FILE, LOG_FILE + '.1');
-  } catch {}
+  let size = 0;
+  try { fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true }); size = fs.statSync(LOG_FILE).size; } catch {}
   const write = (level, args) => {
-    const line = args.map(a => (a instanceof Error ? a.stack || a.message : typeof a === 'string' ? a : JSON.stringify(a))).join(' ');
-    try { fs.appendFileSync(LOG_FILE, `[${new Date().toISOString()}] ${level} ${line}\n`); } catch {}
+    const text = args.map(a => (a instanceof Error ? a.stack || a.message : typeof a === 'string' ? a : JSON.stringify(a))).join(' ');
+    const line = `[${new Date().toISOString()}] ${level} ${text}\n`;
+    try {
+      if (size > LOG_MAX) { size = 0; fs.renameSync(LOG_FILE, LOG_FILE + '.1'); }
+      fs.appendFileSync(LOG_FILE, line);
+      size += Buffer.byteLength(line);
+    } catch {}
   };
   for (const level of ['log', 'warn', 'error']) {
     const orig = console[level].bind(console);
@@ -553,7 +643,8 @@ function registerIpc() {
     if (keyPath === 'ui.themeFollow') nativeTheme.themeSource = value ? 'system' : 'dark';
   });
 
-  ipcMain.handle('effects:list', () => buildCatalog());
+  // a primeira lista que a janela pede já foi lida na abertura: não varre o disco duas vezes
+  ipcMain.handle('effects:list', () => { const list = bootEffects || buildCatalog(); bootEffects = null; return list; });
   ipcMain.handle('effects:read', (_, id) => catalog.read(id));
   ipcMain.handle('effects:import', async () => {
     const r = await dialog.showOpenDialog(win, { title: t('main.importEffect'), properties: ['openFile', 'multiSelections'], filters: [{ name: t('main.effectsFilter'), extensions: ['html', 'htm'] }] });
@@ -614,7 +705,7 @@ function registerIpc() {
     if (r.ok) engineConnectRam();
     return r;
   });
-  ipcMain.handle('app:relaunch', () => { app.relaunch(); app.quit(); });
+  ipcMain.handle('app:relaunch', () => { app.relaunch(PORTABLE_EXE ? { execPath: PORTABLE_EXE } : undefined); app.quit(); });
   // Watercooler com tela (src/main/coolerLcd.js, protocolo em docs/protocolo-tela-gamdias.md)
   const coolerOff = () => store.get('cooler.enabled') === false; // "Mostrar no cooler" desligado: nada reconecta a tela
   ipcMain.handle('cooler:status', () => cooler.status({ enabled: !coolerOff() }));
@@ -647,7 +738,7 @@ function registerIpc() {
       const info = await r.json();
       if (!info?.leds?.count) return { ok: false, error: t('main.notWled') };
       return { ok: true, host: host.split(':')[0], name: info.name || `WLED ${host}`, ledCount: info.leds.count, version: info.ver };
-    } catch (e) { return { ok: false, error: e.name === 'AbortError' ? t('main.wledNoAnswer') : e.message }; }
+    } catch (e) { return { ok: false, error: e.name === 'SyntaxError' ? t('main.notWled') : t('main.wledNoAnswer') }; }
   });
   ipcMain.handle('wled:set', (_, list) => {
     const clean = (Array.isArray(list) ? list : []).filter(w => w?.host && w.ledCount > 0)
@@ -671,7 +762,6 @@ function registerIpc() {
     return { ...w, running: wallpaper.running() };
   });
 
-  // biblioteca de mídia
   ipcMain.handle('library:list', (_, scope) => libraryPayload(scope));
   // o que a prateleira não aceita (vídeo no Liquid Cooler) volta em skipped
   const importResult = async (files, scope) => ({ ...await library.add(files, scope), ...libraryPayload(scope) });
@@ -711,12 +801,12 @@ function registerIpc() {
     if (touches('cooler') && u.cooler === id) { setConfig('cooler.image', null); toRenderer('cooler:imageCleared', true); }
     try {
       if (sc && it && (it.scopes || []).some(s => s !== sc)) library.setScope(id, sc, false);
-      else { library.remove(id); videoFit.removeCopies(id); }
+      else { await videoFit.cancel(id); library.remove(id); videoFit.removeCopies(id); }
     } catch (e) { return { ok: false, error: e.message, ...libraryPayload(scope) }; }
     return { ok: true, ...libraryPayload(scope) };
   });
   ipcMain.handle('library:openFolder', () => shell.openPath(library.dir));
-  // mídia que vem com o app e ainda não foi instalada nesta prateleira (26.12.10)
+  // mídia que vem com o app e ainda não foi instalada nesta prateleira
   ipcMain.handle('library:starter', (_, scope) => starter.list(scope));
   ipcMain.handle('library:installStarter', async (_, key, scope) => ({ ...await starter.install(String(key || ''), scope), ...libraryPayload(scope) }));
   ipcMain.handle('library:removeStarter', (_, key, scope) => starter.remove(String(key || ''), scope));
@@ -793,10 +883,14 @@ app.whenReady().then(async () => {
     const gone = explore.releaseLeftoverExtras(USER.effects);
     if (gone.length) console.log(`Efeitos de uma instalação anterior devolvidos ao Descobrir: ${gone.map(f => path.basename(f)).join(', ')}`);
   } catch (e) { console.error('Efeitos de uma instalação anterior:', e.message); }
-  migrations.wledIds({ store });
-  migrations.coolerRotation({ store });
-  migrations.screenDetail({ store });
-  buildCatalog();
+  try {
+    const fresh = explore.refreshExtras();
+    if (fresh.length) console.log(`Efeitos do pacote atualizados: ${fresh.map(f => path.basename(f)).join(', ')}`);
+  } catch (e) { console.error('Efeitos do pacote (atualização):', e.message); }
+  for (const step of ['wledIds', 'coolerRotation', 'screenDetail']) {
+    try { migrations[step]({ store }); } catch (e) { console.error(`Migração (${step}):`, e); } // nunca impede o app de abrir
+  }
+  bootEffects = buildCatalog();
   // prateleiras da biblioteca antes da janela abrir (a aba pede só a sua); de novo depois da migração, que pode trazer itens
   try { assignLibraryScopes(); } catch (e) { console.error('Biblioteca (prateleiras):', e); }
   registerIpc();
@@ -814,28 +908,29 @@ app.whenReady().then(async () => {
   bootRetries();
   await migrations.mediaToLibrary({ store, library }).catch(e => console.error('Biblioteca (migração):', e)); // nunca impede o app de abrir
   try { assignLibraryScopes(); } catch (e) { console.error('Biblioteca (prateleiras):', e); }
-  wallpaper.start();
-  videoFit.tidy(new Set(library.items.map(i => i.id)));
   for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, wallpaper.onDisplaysChanged);
-
   powerMonitor.on('suspend', () => engineSend('shutdown', { suspending: true }));
   // na suspensão o motor parou e o auxiliar de memória pode ter saído por falta de clientes
   powerMonitor.on('resume', () => { console.log('Voltou da suspensão'); engineSend('resume', {}); resumeRam(); });
   // tela desbloqueada (entrar de novo na conta): outro programa pode ter tomado os dispositivos no bloqueio
   powerMonitor.on('unlock-screen', () => { console.log('Tela desbloqueada: buscando dispositivos'); engineSend('rescan', {}); resumeRam(); });
+
+  videoFit.tidy(new Set(library.items.map(i => i.id)));
+  wallpaper.start();
 });
 
 app.on('before-quit', async e => {
   if (quitting) return;
   e.preventDefault();
   quitting = true;
+  win?.hide(); // sai da tela na hora; cooler e motor ainda levam até ~2 s para parar direito
   profiles?.teardown();
   globalShortcut.unregisterAll();
   try { store.saveNow(); } catch (err) { console.error('Falha ao salvar a configuração:', err.message); }
   wallpaper.stop();
   stopCapture();
   await cooler?.close();
-  await stopEngine(false);
+  await stopEngine();
   try { engine?.kill(); } catch {}
   tray?.destroy();
   app.exit(0);

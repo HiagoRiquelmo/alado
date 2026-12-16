@@ -12,12 +12,13 @@ try { HID = require('node-hid'); } catch { /* sem node-hid: o catálogo avisa (h
 /**
  * E/S HID de um dispositivo. Fora do Render() tudo é síncrono, como os plugins esperam (inicializar, ler resposta,
  * desligar). Dentro do Render() (beginFrame … endFrame) as escritas vão para a thread do dispositivo (hidWorker.js),
- * que escreve sem travar o motor nem os outros dispositivos. onDone(): quadro escrito no hardware.
+ * que escreve sem travar o motor nem os outros dispositivos. onDone(): quadro escrito no hardware. onBack(): a escrita
+ * voltou a funcionar depois de falhar (aparelho tirado e recolocado): ele perdeu o que o Initialize tinha configurado.
  */
-function makeHidIo(endpointList, initial, log, onDone) {
+function makeHidIo(endpointList, initial, log, onDone, onBack) {
   const handles = new Map();
   let current = null, currentPath = null;
-  let failures = 0;
+  let failures = 0, lost = false;
   const open = ep => {
     if (!handles.has(ep.path)) handles.set(ep.path, new HID.HID(ep.path));
     current = handles.get(ep.path); currentPath = ep.path;
@@ -33,7 +34,9 @@ function makeHidIo(endpointList, initial, log, onDone) {
     worker = new Worker(path.join(__dirname, '..', 'hidWorker.js'), { workerData: { busy: busy.buffer } });
     worker.on('message', m => {
       if (m.type !== 'done') return;
-      if (m.error) fail(m.error); else failures = 0;
+      if (!worker) return; // fechado com este quadro ainda a caminho
+      if (m.error) { lost = true; fail(m.error); }
+      else { failures = 0; if (lost) { lost = false; onBack?.(); return; } }
       onDone?.();
     });
     worker.on('error', e => { log('error', 'HID (thread): ' + e.message); worker = null; Atomics.store(busy, 0, 0); });
@@ -119,18 +122,50 @@ function create(ctx) {
         if (meta.type === 'hid' || meta.type === 'virtual') { list.push(meta); seen.add(base); }
       }
     }
-    if (state.cachePath) { try { fs.writeFileSync(state.cachePath, JSON.stringify(nextCache)); } catch (e) { console.error('plugin-cache:', e.message); } }
+    if (state.cachePath && JSON.stringify(nextCache) !== JSON.stringify(cache)) { try { fs.writeFileSync(state.cachePath, JSON.stringify(nextCache)); } catch (e) { console.error('plugin-cache:', e.message); } }
     catalog = list;
     send('catalog', { loading: false, errors: errors.slice(0, 50), hidAvailable: !!HID });
   }
 
+  // dispositivo em erro: tenta sozinho de novo, cada vez mais espaçado (outro programa usando o aparelho, aparelho que
+  // ainda estava iniciando). Ligar/desligar na aba Dispositivos recomeça a contagem.
+  const RETRY_MS = [3000, 10000, 30000, 60000, 60000, 60000];
+  const STABLE_MS = 60000; // funcionou por este tempo: a falha seguinte é outra, com a contagem do zero
+  function broke(rt, message) {
+    const now = performance.now();
+    if (rt.startedAt && now - rt.startedAt > STABLE_MS) rt.tries = 0;
+    rt.startedAt = 0;
+    rt.status = 'error';
+    rt.error = message;
+    const wait = RETRY_MS[rt.tries || 0];
+    rt.retryAt = wait ? now + wait : Infinity;
+  }
+  function retryBroken() {
+    for (const rt of mine()) {
+      if (rt.status !== 'error' || rt.enabled === false || performance.now() < rt.retryAt) continue;
+      rt.tries = (rt.tries || 0) + 1;
+      start(rt);
+      rt.fresh = true;
+      ctx.publish(rt);
+    }
+  }
+
+  // sempre com a conexão HID nova: a antiga pode ser de antes de o aparelho ser tirado e recolocado (o caminho no Windows
+  // é o mesmo, mas ela não funciona mais), e aí desligar e ligar na aba Dispositivos não trazia o aparelho de volta
   function start(rt) {
     rt.enabled ??= ctx.isEnabled(rt.id); // dispositivo novo: vale o que está salvo
     if (!rt.enabled) { rt.status = 'disabled'; return; }
+    closeIo(rt);
     try {
-      rt.io = rt.io || (rt.virtual ? nullIo() : makeHidIo(rt.endpoints, rt.endpoint, (l, m) => ctx.log(rt, l, m), () => {
+      rt.io = rt.virtual ? nullIo() : makeHidIo(rt.endpoints, rt.endpoint, (l, m) => ctx.log(rt, l, m), () => {
         if (rt.fresh) ctx.scheduleRender(); // chegou quadro novo enquanto este era escrito: vai agora
-      }));
+      }, () => {
+        if (rt.status !== 'running') return;
+        start(rt); // sem o Shutdown: é o aparelho que reiniciou, não o app fechando
+        ctx.log(rt, 'info', 'HID voltou a responder: dispositivo reiniciado.');
+        rt.fresh = true;
+        ctx.publish(rt);
+      });
       rt.inst = new PluginInstance({
         file: rt.meta.file, io: rt.io, endpoint: rt.endpoint, endpoints: rt.endpoints,
         systemInfo: state.systemInfo, params: (state.settings[rt.id] || {}).params || {},
@@ -141,19 +176,21 @@ function create(ctx) {
       rt.status = 'running';
       rt.error = null;
       rt.errorCount = 0;
+      rt.startedAt = performance.now();
     } catch (e) {
-      rt.status = 'error';
-      rt.error = e.message;
+      broke(rt, e.message);
       ctx.log(rt, 'error', 'Initialize falhou: ' + (e.stack || e.message));
     }
   }
+
+  function closeIo(rt) { if (rt.io) { rt.io.close(); rt.io = null; } }
 
   // rescan: só fecha e reabre. O Shutdown do plugin é o "app fechando" (ASUS grava o modo na flash da placa, Wooting
   // reseta o teclado) e uma nova busca não pode disparar isso
   function stop(rt, { close = false, suspending = false, rescan = false } = {}) {
     if (rt.inst && rt.status === 'running' && !rescan) rt.inst.shutdown(suspending);
     rt.status = rt.enabled === false ? 'disabled' : 'stopped';
-    if (close && rt.io) { rt.io.close(); rt.io = null; }
+    if (close) closeIo(rt);
   }
 
   /** true se o dispositivo acabou de falhar de vez (a lista de dispositivos precisa ser republicada). */
@@ -182,9 +219,9 @@ function create(ctx) {
       rt.io?.endFrame?.();
       rt.errorCount = (rt.errorCount || 0) + 1;
       if (rt.errorCount < 4) ctx.log(rt, 'error', 'Render: ' + e.message);
-      if (rt.errorCount > 60) { rt.status = 'error'; rt.error = t('engine.renderFailed', { error: e.message }); failed = true; }
+      if (rt.errorCount > 60) { broke(rt, t('engine.renderFailed', { error: e.message })); failed = true; }
     }
-    if (rt.io && rt.io.failures > 200) { rt.status = 'error'; rt.error = t('engine.hidNoAnswer'); failed = true; }
+    if (rt.io && rt.io.failures > 200) { broke(rt, t('engine.hidNoAnswer')); failed = true; }
     if (rt.inst.dirty) { rt.inst.dirty = false; ctx.publish(rt); }
     return failed;
   }
@@ -234,14 +271,18 @@ function create(ctx) {
   }
 
   const stopAll = opts => { for (const rt of mine()) stop(rt, { close: true, ...opts }); };
-  // busca periódica (a cada 5 s) sem travar o motor; uma por vez, e nenhuma depois do desligamento
-  let polling = false, down = false;
-  function poll() {
+  // Busca de aparelhos novos sem travar o motor; uma por vez, e nenhuma depois do desligamento. Quem chama é o aviso do
+  // Windows (usbChanged, na hora); a conferência por tempo cobre só um aviso perdido. Listar o USB custa ~90 ms de CPU.
+  const CHECK_EVERY_MS = 60000;
+  let polling = false, again = false, down = false, checkedAt = 0;
+  function look() {
     if (!HID) return scan(false, []);
-    if (polling) return;
+    if (polling) { again = true; return; } // mudou no meio da busca: busca de novo no fim
     polling = true;
-    enumerateHidAsync(HID).then(eps => { polling = false; if (!down) scan(false, eps); },
-      e => { polling = false; send('error', t('engine.hidListFailed', { error: e.message })); });
+    checkedAt = performance.now();
+    const done = () => { polling = false; if (again && !down) { again = false; look(); } };
+    enumerateHidAsync(HID).then(eps => { if (!down) scan(false, eps); },
+      e => send('error', t('engine.hidListFailed', { error: e.message }))).finally(done);
   }
 
   return {
@@ -252,7 +293,8 @@ function create(ctx) {
       if ('virtualDevices' in payload) { changed = changed || cfg.virtualDevices !== !!payload.virtualDevices; cfg.virtualDevices = !!payload.virtualDevices; }
       if (changed) scan(true);
     },
-    poll,
+    poll() { retryBroken(); if (performance.now() - checkedAt >= CHECK_EVERY_MS) look(); },
+    usbChanged: look,
     rescan() { stopAll({ rescan: true }); ctx.removeProvider('plugin'); buildCatalog(); scan(true); },
     render(now) {
       let failed = false;
@@ -261,10 +303,11 @@ function create(ctx) {
     },
     publish: rt => ({ plugin: { name: rt.meta.name, file: rt.meta.file }, endpoint: rt.endpoint, descriptor: rt.inst ? rt.inst.descriptor() : null }),
     setEnabled(rt, on) {
+      rt.tries = 0;
       if (on) { rt.enabled = true; start(rt); }
-      else { stop(rt); rt.enabled = false; rt.status = 'disabled'; }
+      else { stop(rt, { close: true }); rt.enabled = false; rt.status = 'disabled'; }
     },
-    reload(rt) { stop(rt); rt.inst = null; start(rt); ctx.log(rt, 'info', 'Plugin recarregado.'); },
+    reload(rt) { rt.tries = 0; stop(rt, { close: true }); rt.inst = null; start(rt); ctx.log(rt, 'info', 'Plugin recarregado.'); },
     // ASUS Aura e afins: o plugin exporta SaveToDevice(plano) e HardwareSaveModes()
     hardwareSave: rt => (!rt.virtual && rt.inst?.has('SaveToDevice') ? { supported: true, modes: rt.inst.value('HardwareSaveModes', ['static']) } : { supported: false, reason: 'plugin' }),
     async save(rt, mode) {

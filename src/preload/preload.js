@@ -3,6 +3,17 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const listen = (channel, map = (_, x) => x) => cb => { const h = (...a) => cb(map(...a)); ipcRenderer.on(channel, h); return () => ipcRenderer.removeListener(channel, h); };
 
+// Quadros de cores (janela → motor) e da captura de tela (captura → janela) vão por canais diretos entre os processos,
+// sem passar pelo principal a cada quadro. O principal entrega um canal novo quando a janela, o motor ou a captura
+// (re)iniciam (main.js, linkDirect); enquanto não há canal, os quadros do motor vão por ele.
+let enginePort = null, screenPort = null, onScreenFrame = null, firstFrame = null;
+ipcRenderer.on('direct:engine', e => { enginePort?.close(); enginePort = e.ports[0]; enginePort.onclose = () => { if (enginePort === e.ports[0]) enginePort = null; }; });
+ipcRenderer.on('direct:screen', e => {
+  screenPort?.close(); screenPort = e.ports[0]; firstFrame = null;
+  // o primeiro quadro pode chegar antes da resposta de "captura ligada": com a tela parada seria o único, então espera
+  screenPort.onmessage = m => { if (onScreenFrame) onScreenFrame(m.data); else firstFrame = m.data; };
+});
+
 contextBridge.exposeInMainWorld('api', {
   store: {
     get: () => ipcRenderer.invoke('store:get'),
@@ -32,7 +43,7 @@ contextBridge.exposeInMainWorld('api', {
     onStatus: listen('ram:status')
   },
   onTray: listen('tray'),
-  // 26.12.14: estado do menu da bandeja (pausado, desligado, brilho), atalhos globais e perfis por programa
+  // estado do menu da bandeja (pausado, desligado, brilho), atalhos globais e perfis por programa
   tray: { setState: s => ipcRenderer.send('tray:state', s) },
   shortcuts: { status: () => ipcRenderer.invoke('shortcuts:status'), onStatus: listen('shortcuts:status'), suspend: on => ipcRenderer.send('shortcuts:suspend', !!on) },
   profiles: {
@@ -57,7 +68,7 @@ contextBridge.exposeInMainWorld('api', {
     memory: () => ipcRenderer.invoke('app:memory') // { window, engine, wallpaper, other, total } em MB (Ajustes)
   },
   engine: {
-    frame: payload => ipcRenderer.send('engine:frame', payload),
+    frame: payload => (enginePort ? enginePort.postMessage(payload) : ipcRenderer.send('engine:frame', payload)),
     snapshot: () => ipcRenderer.invoke('engine:snapshot'),
     cmd: (type, payload) => ipcRenderer.send('engine:cmd', type, payload),
     on: listen('engine')
@@ -69,7 +80,8 @@ contextBridge.exposeInMainWorld('api', {
     source: () => ipcRenderer.invoke('screen:source'), // id da tela principal para o Ambiente da Tela
     startNative: fps => ipcRenderer.invoke('screen:nativeStart', fps), // captura DXGI: { ok, w, h } ou { ok:false, error }
     stopNative: () => ipcRenderer.invoke('screen:nativeStop'),
-    onFrame: listen('screen:frame'),       // { w, h, data: Uint8Array RGBA }
+    // { w, h, data: Uint8Array RGBA }; um interessado por vez (o Ambiente da Tela). Devolve a função que desliga.
+    onFrame: cb => { onScreenFrame = cb; if (firstFrame) { const f = firstFrame; firstFrame = null; queueMicrotask(() => cb(f)); } return () => { if (onScreenFrame === cb) onScreenFrame = null; }; },
     onNativeStatus: listen('screen:nativeStatus')
   },
   cooler: {
@@ -89,7 +101,7 @@ contextBridge.exposeInMainWorld('api', {
     get: () => ipcRenderer.invoke('wallpaper:get'),
     set: patch => ipcRenderer.invoke('wallpaper:set', patch), // { item } escolhe um arquivo da biblioteca
     onStatus: listen('wallpaper:status'),
-    watchMemory: on => ipcRenderer.send('wallpaper:watchMemory', !!on), // só com a aba aberta (26.12.13)
+    watchMemory: on => ipcRenderer.send('wallpaper:watchMemory', !!on), // só com a aba aberta
     onMemory: listen('wallpaper:memory')
   },
   // biblioteca de mídia (src/main/library.js): { items, totalBytes, usage } em todas as respostas
@@ -107,7 +119,6 @@ contextBridge.exposeInMainWorld('api', {
     installStarter: (key, scope) => ipcRenderer.invoke('library:installStarter', key, scope),
     removeStarter: (key, scope) => ipcRenderer.invoke('library:removeStarter', key, scope),
     restoreStarter: scope => ipcRenderer.invoke('library:restoreStarter', scope),
-    onChanged: listen('library:changed'), // entrou mídia que vem com o app: a aba recarrega a lista
     /** Caminho no disco de um arquivo arrastado para a janela (File do evento de soltar). */
     pathForFile: file => webUtils.getPathForFile(file)
   },

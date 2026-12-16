@@ -2,13 +2,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const tmp = require('./_tmp');
 const { Library, contentId } = require('../src/main/library');
 const { createStarterMedia } = require('../src/main/starterMedia');
 
-function setup({ deleteFiles = false } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'alado-starter-'));
+function setup(t, { deleteFiles = false } = {}) {
+  const root = tmp(t);
   const dir = path.join(root, 'inicial');
   fs.mkdirSync(path.join(dir, 'wallpaper'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'cooler'), { recursive: true });
@@ -24,14 +24,14 @@ function setup({ deleteFiles = false } = {}) {
   return { sm, library, data, dir };
 }
 
-test('contentId: 24 primeiros do SHA-256', async () => {
-  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'alado-id-')), 'x');
+test('contentId: 24 primeiros do SHA-256', async t => {
+  const f = path.join(tmp(t), 'x');
   fs.writeFileSync(f, 'abc');
   assert.equal(await contentId(f), 'ba7816bf8f01cfea414140de');
 });
 
-test('starter: lista, instala com nome bonito, some da lista, exclui e restaura', async () => {
-  const { sm, library, data, dir } = setup();
+test('starter: lista, instala com nome bonito, some da lista, exclui e restaura', async t => {
+  const { sm, library, data, dir } = setup(t);
   let l = await sm.list('wallpaper');
   assert.deepEqual(l.items.map(i => i.name), ['Anjo', 'v']);
   assert.ok(l.items[0].thumb.startsWith('file:'));
@@ -54,9 +54,12 @@ test('starter: lista, instala com nome bonito, some da lista, exclui e restaura'
   assert.equal((await sm.list('wallpaper')).items.length, 1);
 });
 
-test('starter: no app instalado "Excluir do app" apaga o arquivo', async () => {
-  const { sm, dir } = setup({ deleteFiles: true });
+test('starter: no app instalado "Excluir do app" apaga o arquivo', async t => {
+  const { sm, library, dir } = setup(t, { deleteFiles: true });
   await sm.list('wallpaper');
-  sm.remove('wallpaper/v.mp4', 'wallpaper');
+  const { id } = await sm.install('wallpaper/v.mp4', 'wallpaper');
+  assert.equal(sm.remove('wallpaper/v.mp4', 'wallpaper'), true);
   assert.equal(fs.existsSync(path.join(dir, 'wallpaper', 'v.mp4')), false);
+  // quem já tinha instalado continua com o dele
+  assert.equal(fs.readFileSync(library.fileOf(library.get(id)), 'utf8'), 'VVV');
 });

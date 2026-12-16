@@ -2,8 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const tmp = require('./_tmp');
 const { Library, scopeOf, accepts, isMp4, kindOf } = require('../src/main/library');
 
 test('regras das prateleiras', () => {
@@ -21,10 +21,8 @@ test('regras das prateleiras', () => {
   assert.equal(kindOf('.jpg'), 'image');
 });
 
-function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'alado-lib-')); }
-
-test('Library: adicionar, duplicar, prateleiras, usados primeiro, renomear, remover', async () => {
-  const data = tmp(), src = tmp();
+test('Library: adicionar, duplicar, prateleiras, usados primeiro, renomear, remover', async t => {
+  const data = tmp(t), src = tmp(t);
   const a = path.join(src, 'a.png'), b = path.join(src, 'b.gif'), v = path.join(src, 'v.mp4'), x = path.join(src, 'x.txt');
   fs.writeFileSync(a, 'AAA'); fs.writeFileSync(b, 'BBB'); fs.writeFileSync(v, 'VVV'); fs.writeFileSync(x, 'X');
   const lib = new Library(data);
@@ -69,10 +67,12 @@ test('Library: adicionar, duplicar, prateleiras, usados primeiro, renomear, remo
   assert.equal(again.totalBytes(), 0);
 });
 
-test('Library: miniatura só aceita PNG em data URL', () => {
-  const lib = new Library(tmp());
-  lib.items.push({ id: 'abc', ext: '.png', scopes: ['wallpaper'] });
-  assert.equal(lib.saveThumb('abc', 'data:image/jpeg;base64,AAAA'), null);
-  assert.ok(lib.saveThumb('abc', 'data:image/png;base64,iVBORw0KGgo=').startsWith('file:'));
+test('Library: miniatura só aceita PNG em data URL', async t => {
+  const dir = tmp(t), file = path.join(dir, 'x.png');
+  fs.writeFileSync(file, 'AAA');
+  const lib = new Library(path.join(dir, 'dados'));
+  const [id] = (await lib.add([file], 'wallpaper')).added;
+  assert.equal(lib.saveThumb(id, 'data:image/jpeg;base64,AAAA'), null);
+  assert.ok(lib.saveThumb(id, 'data:image/png;base64,iVBORw0KGgo=').startsWith('file:'));
   assert.equal(lib.saveThumb('nao-existe', 'data:image/png;base64,AAAA'), null);
 });

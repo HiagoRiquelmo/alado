@@ -114,7 +114,10 @@ class Duplicator {
     o.dup = out[0];
     const dd = Buffer.alloc(36);
     vcall(o.dup, V.dupGetDesc, P.GetDesc, dd);
-    this.W = dd.readUInt32LE(0); this.H = dd.readUInt32LE(4);
+    // monitor girado: o Windows diz o tamanho como se vê, mas entrega a imagem deitada (sem o giro)
+    this.turn = { 2: 90, 3: 180, 4: 270 }[dd.readUInt32LE(28)] || 0;
+    const sideways = this.turn === 90 || this.turn === 270;
+    this.W = dd.readUInt32LE(sideways ? 4 : 0); this.H = dd.readUInt32LE(sideways ? 0 : 4);
     // nível de mip com largura perto de 120 px: 1920→120 (nível 4), 2560→160, 3840→120 (nível 5)
     this.level = 0;
     while ((this.W >> (this.level + 1)) >= 100 && (this.H >> (this.level + 1)) >= 40) this.level++;
@@ -159,9 +162,18 @@ class Duplicator {
         for (let y = 0; y < this.sh; y++) all.copy(this.bgra, y * row, y * pitch, y * pitch + row);
       }
     } finally { vcall(o.ctx, V.ctxUnmap, P.Unmap, o.staging, 0); }
-    const rgba = this.rgba, bgra = this.bgra;
-    for (let i = 0; i < rgba.length; i += 4) { rgba[i] = bgra[i + 2]; rgba[i + 1] = bgra[i + 1]; rgba[i + 2] = bgra[i]; rgba[i + 3] = 255; }
-    return { w: this.sw, h: this.sh, data: rgba };
+    const rgba = this.rgba, bgra = this.bgra, w = this.sw, h = this.sh;
+    if (!this.turn) {
+      for (let i = 0; i < rgba.length; i += 4) { rgba[i] = bgra[i + 2]; rgba[i + 1] = bgra[i + 1]; rgba[i + 2] = bgra[i]; rgba[i + 3] = 255; }
+      return { w, h, data: rgba };
+    }
+    const outW = this.turn === 180 ? w : h, outH = this.turn === 180 ? h : w;
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
+      const ox = this.turn === 90 ? h - 1 - y : this.turn === 180 ? w - 1 - x : y, oy = this.turn === 90 ? x : this.turn === 180 ? h - 1 - y : w - 1 - x;
+      const o2 = (oy * outW + ox) * 4;
+      rgba[o2] = bgra[i + 2]; rgba[o2 + 1] = bgra[i + 1]; rgba[o2 + 2] = bgra[i]; rgba[o2 + 3] = 255;
+    }
+    return { w: outW, h: outH, data: rgba };
   }
 
   close() {
@@ -188,7 +200,7 @@ function loop() {
   let f = null;
   try {
     f = dup.grab(100); // até 100 ms parado esperando; volta para o laço de eventos (mensagens de "stop") entre esperas
-    if (f) port.postMessage({ type: 'frame', w: f.w, h: f.h, data: f.data });
+    if (f) { lastFrame = f; framePort?.postMessage(f); }
   } catch (e) {
     port.postMessage({ type: 'status', ok: false, error: e.message });
     running = false; dup.close();
@@ -198,8 +210,11 @@ function loop() {
   timer = gap > 0 ? setTimeout(loop, gap) : setImmediate(loop);
 }
 
-port.on('message', ({ data }) => {
-  if (data?.type === 'start') {
+let lastFrame = null;
+let framePort = null; // canal direto com a janela (main.js, linkDirect): por ele só passam quadros
+port.on('message', ({ data, ports }) => {
+  if (data?.type === 'direct') { framePort?.close(); framePort = ports[0]; framePort.start(); if (lastFrame) framePort.postMessage(lastFrame); } // tela parada: não viria outro
+  else if (data?.type === 'start') {
     fps = Math.max(FPS_MIN, Math.min(FPS_MAX, Number(data.fps) || FPS_DEFAULT)); // vale também com a captura já rodando
     if (data.lang) tr = createI18n(data.lang).t;
     // já capturando (a janela recarregou): só confirma
@@ -207,6 +222,6 @@ port.on('message', ({ data }) => {
     try { dup.open(); running = true; port.postMessage({ type: 'status', ok: true, w: dup.sw, h: dup.sh, screen: [dup.W, dup.H] }); loop(); }
     catch (e) { port.postMessage({ type: 'status', ok: false, error: e.message }); dup.close(); }
   } else if (data?.type === 'stop') {
-    running = false; clearTimeout(timer); clearImmediate(timer); dup.close();
+    running = false; lastFrame = null; clearTimeout(timer); clearImmediate(timer); dup.close();
   }
 });

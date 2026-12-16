@@ -15,7 +15,7 @@
     t += speed / 3000;
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
     const n = Math.round(slices), step = Math.PI * 2 / n;
-    ctx.save(); ctx.translate(CX, CY); ctx.rotate(t * 2);
+    ctx.save(); ctx.translate(CX, CY); ctx.rotate(t * 2); ctx.scale(1.8, 1.8); // chega às laterais do setup
     for (let i = 0; i < n; i++) {
       ctx.save();
       ctx.rotate(i * step);
@@ -29,7 +29,7 @@
         const hue = (t * 200 + k * 120 + d) % 360;
         const g = ctx.createRadialGradient(x, y, 0, x, y, 26 + k * 10);
         g.addColorStop(0, `hsla(${hue},${saturation}%,60%,1)`); g.addColorStop(1, `hsla(${hue},${saturation}%,50%,0)`);
-        ctx.fillStyle = g; ctx.fillRect(x - 40, y - 40, 80, 80);
+        ctx.fillStyle = g; ctx.fillRect(x - 50, y - 50, 100, 100);
       }
       ctx.restore();
     }

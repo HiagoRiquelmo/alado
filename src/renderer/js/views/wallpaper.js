@@ -13,7 +13,7 @@ export function renderWallpaper(root) {
   const settings = h('div');
   const libBody = h('div', { class: 'cooler-lib' });
   // prévia da área de trabalho com o ajuste (esticar, girar, mover): mexer aqui muda o papel de parede na hora
-  // v2.13: o "Ajuste à tela" saiu (a prévia faz o mesmo). Quem tinha Esticar/Inteira gravado ganha, na primeira vez
+  // o "Ajuste à tela" saiu (a prévia faz o mesmo). Quem tinha Esticar/Inteira gravado ganha, na primeira vez
   // que a imagem carrega aqui, o ajuste equivalente sobre Preencher — o papel de parede continua igual.
   const editor = transformEditor({ aspect: screen.width / screen.height, onCommit: v => window.api.wallpaper.set({ transform: v }).then(x => { w = x; }),
     onMediaSize: (mw, mh) => {
@@ -22,7 +22,7 @@ export function renderWallpaper(root) {
     } });
   const previewBox = h('div', {}, h('div', { class: 'panel cooler-preview' }, h('h3', {}, t('wallpaper.preview')), editor.el));
   let current = null; // item da biblioteca que está (ou estava, se desligado) na área de trabalho
-  // memória do papel de parede (26.12.13): o principal mede a cada 5 s, só enquanto esta aba está aberta
+  // memória do papel de parede: o principal mede a cada 5 s, só enquanto esta aba está aberta
   const memEl = h('div', { class: 'wp-mem', 'aria-live': 'polite' });
   let mem = null;
   const page = h('div', { class: 'page' },

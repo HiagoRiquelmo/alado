@@ -1,5 +1,5 @@
 'use strict';
-// Perfis por programa (26.12.14): "abriu o jogo X, toca o efeito Y; fechou, volta o que estava".
+// Perfis por programa: "abriu o jogo X, toca o efeito Y; fechou, volta o que estava".
 // Este módulo só decide QUAL perfil vale agora e avisa (onChange); quem troca o efeito e guarda/restaura o anterior é
 // a janela (src/renderer/js/appProfiles.js), que é onde o efeito roda.
 //
@@ -24,7 +24,7 @@ class AppProfiles {
   constructor({ getList, onChange }) {
     this.getList = getList;
     this.onChange = onChange;
-    this.active = []; // [{ id, pid }], na ordem em que entraram: vale o último
+    this.active = []; // [{ id, pid, open }], na ordem em que entraram: vale o último
     this.top = null;
     this.unhook = null;
     this.watcher = null;
@@ -75,8 +75,9 @@ class AppProfiles {
       if (p.rule === 'open' && running.has(p.id)) wanted.set(p.id, running.get(p.id));
     }
     // sai quem não vale mais; quem continua mantém o lugar na pilha
-    for (const a of this.active) if (!wanted.has(a.id) || wanted.get(a.id) !== a.pid) this.watcher.unwatch(a.pid);
+    const left = this.active.filter(a => wanted.get(a.id) !== a.pid);
     this.active = this.active.filter(a => wanted.get(a.id) === a.pid);
+    for (const a of left) if (a.open && !this.active.some(b => b.open && b.pid === a.pid)) this.watcher.unwatch(a.pid);
     // entra quem é novo (o da janela da frente por último: é o que a pessoa acabou de abrir)
     const fresh = [...wanted].filter(([id]) => !this.active.some(a => a.id === id))
       .sort(([, a], [, b]) => (a === fg.pid) - (b === fg.pid));
@@ -84,7 +85,7 @@ class AppProfiles {
       const p = list.find(x => x.id === id);
       // "aberto": espera o processo terminar (o perfil sai na hora, mesmo sem trocar de janela)
       if (p.rule === 'open' && !this.watcher.watch(pid, () => this.soon())) continue; // já fechou
-      this.active.push({ id, pid });
+      this.active.push({ id, pid, open: p.rule === 'open' });
     }
     const topId = this.active.length ? this.active[this.active.length - 1].id : null;
     const top = topId ? list.find(p => p.id === topId) : null;

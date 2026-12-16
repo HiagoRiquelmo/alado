@@ -97,8 +97,8 @@ function handleEngine(msg) {
   }
 }
 
-/** Cor da interface (26.12.10): Preto (o visual de sempre) ou Branco. Fica em <html data-ui>.
- *  26.12.11: com "Seguir o Windows" ligado, vale o tema de aplicativos do Windows (claro = Branco, escuro = Preto)
+/** Cor da interface: Preto (o visual de sempre) ou Branco. Fica em <html data-ui>.
+ *  Com "Seguir o Windows" ligado, vale o tema de aplicativos do Windows (claro = Branco, escuro = Preto)
  *  e acompanha a troca na hora. */
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme() {
@@ -165,7 +165,7 @@ async function openSettings() {
     applyTheme(); drawTheme();
   }, t('settings.themeFollow'));
 
-  // memória do Alado inteiro (26.12.13), números do Gerenciador de Tarefas; atualiza a cada 5 s com Ajustes aberto
+  // memória do Alado inteiro, números do Gerenciador de Tarefas; atualiza a cada 5 s com Ajustes aberto
   const memLine = h('div', { class: 'dim' }, t('settings.memoryMeasuring'));
   const drawMemory = async () => {
     const m = await window.api.system.memory().catch(() => null);
@@ -174,7 +174,7 @@ async function openSettings() {
   drawMemory();
   const memTimer = setInterval(drawMemory, 5000);
 
-  const shortcuts = shortcutsSection(); // 26.12.14 atalhos globais (desligados por padrão)
+  const shortcuts = shortcutsSection(); // atalhos globais (desligados por padrão)
   const body = h('div', { class: 'col', style: { width: '620px', gap: '10px' } },
     h('div', { class: 'panel col' },
       h('h3', {}, t('settings.app')),
@@ -204,20 +204,22 @@ async function openSettings() {
   clearInterval(memTimer);
   shortcuts.dispose();
   systemDark.removeEventListener('change', onSystem);
-  await loadComponents();
-  setEffects(await window.api.effects.list());
+  // pastas ou arquivos podem ter mudado enquanto Ajustes estava aberto
+  const [effects] = await Promise.all([window.api.effects.list(), loadComponents()]);
+  if (JSON.stringify(effects) !== JSON.stringify(app.effects)) setEffects(effects);
 }
 
 async function boot() {
+  const effects = window.api.effects.list();
+  const i18n = initI18n();
   app.store = await window.api.store.get();
   applyTheme();
-  await initI18n();
+  await i18n;
   initTooltips(); // dicas ao passar o mouse, no estilo do app, em todo elemento com title
   // idioma trocado em Ajustes: a tela atual se redesenha já traduzida (os textos fixos do index.html o i18n.js troca)
   verse = mountVerse(document.getElementById('verse'), { enabled: app.store.ui.showVerse !== false });
   on('lang', () => { verse.repaint(); if (disposeView) showView(app.store.ui.view); });
-  app.effects = await window.api.effects.list();
-  await loadComponents();
+  [app.effects] = await Promise.all([effects, loadComponents()]);
   window.api.engine.on(handleEngine);
   for (const msg of await window.api.engine.snapshot()) handleEngine(msg);
   runner.mount(document.getElementById('fxFrameHost'));
@@ -248,8 +250,8 @@ async function boot() {
   const fx = effectById(app.store.activeEffect) || playback.fallbackEffect();
   if (fx) await playback.applyEffect(fx.id, { keepTimer: true });
   playback.resumeOnStartup();
-  startQuickControls(); // 26.12.14: bandeja e atalhos (próximo, anterior, brilho, desligar tudo)
-  startAppProfiles();   // 26.12.14: perfis por programa (depois do efeito inicial: o "antes" é o que acabou de tocar)
+  startQuickControls(); // bandeja e atalhos (próximo, anterior, brilho, desligar tudo)
+  startAppProfiles();   // perfis por programa (depois do efeito inicial: o "antes" é o que acabou de tocar)
 
   window.api.system.conflicts().then(list => { app.conflicts = list; emit('conflicts'); });
   showView(app.store.ui.view);

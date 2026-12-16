@@ -13,7 +13,7 @@ if (isVideo) Object.assign(el, { muted: true, loop: true, autoplay: true, playsI
 el.src = src;
 document.body.append(el);
 
-// 26.12.12: avisa quando o primeiro quadro já foi pintado (a janela entra escondida e só aparece aí, sem piscar).
+// avisa quando o primeiro quadro já foi pintado (a janela entra escondida e só aparece aí, sem piscar).
 // Vídeo: o primeiro quadro entregue ao compositor; imagem: decodificada. Mais dois quadros de folga para a pintura.
 let readySent = false;
 const ready = () => { if (readySent) return; readySent = true; requestAnimationFrame(() => requestAnimationFrame(() => window.wallpaper?.ready())); };

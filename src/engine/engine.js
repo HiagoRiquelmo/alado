@@ -5,6 +5,7 @@
 // O motor guarda os dispositivos, recebe os quadros de cores da janela e pede a cada provedor que os entregue.
 const fs = require('fs');
 const { createI18n, DEFAULT_LANG } = require('../common/i18n');
+const { sameDeviceFrame } = require('../common/frames.mjs');
 
 // mensagens que vão para a janela (erros, nomes dos pentes de RAM) no idioma do app; trocado pela mensagem 'config'
 let i18n = createI18n(DEFAULT_LANG);
@@ -26,12 +27,6 @@ const state = {
 
 const MAX_LOG_LINES = 600;
 const KEEP_ALIVE_MS = 900; // a janela reenvia as cores paradas a cada 1 s
-
-const sameBytes = (a, b) => a === b || (!!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]));
-const sameGrid = (a, b) => a === b || (!!a && !!b && a.w === b.w && a.h === b.h && sameBytes(a.data, b.data));
-const sameGroup = (a = {}, b = {}, same) => { const k = Object.keys(a); return k.length === Object.keys(b).length && k.every(x => same(a[x], b[x])); };
-/** Quadro de um dispositivo igual ao anterior ({ device, subs, channels }, como a janela manda). */
-const sameDeviceFrame = (a, b) => !!a && !!b && sameGrid(a.device, b.device) && sameGroup(a.subs, b.subs, sameGrid) && sameGroup(a.channels, b.channels, sameBytes);
 
 const ctx = {
   state, send, t,
@@ -87,7 +82,8 @@ function scheduleRender() {
   renderQueued = true;
   setImmediate(() => { renderQueued = false; renderTick(); });
 }
-function renderTick() { if (state.devices.size) each('render', Date.now()); }
+// relógio do processo, não do Windows: a hora acertada para trás (dual-boot, internet) congelaria os LEDs até alcançá-la
+function renderTick() { if (state.devices.size) each('render', performance.now()); }
 
 function withDevice(id, fn) {
   const rt = state.devices.get(id);
@@ -119,7 +115,7 @@ function startLoops() {
   // o laço só cobre dispositivos que precisam de reenvio sem cor nova. Metade das acordadas do processo.
   state.loop = setInterval(renderTick, 33);
   clearInterval(state.pollTimer);
-  state.pollTimer = setInterval(() => each('poll'), 5000); // aparelhos novos e reconexão com o auxiliar da RAM
+  state.pollTimer = setInterval(() => each('poll'), 5000); // reconexão com o auxiliar da RAM e conferência do USB
 }
 
 function applyConfig(payload) {
@@ -148,7 +144,7 @@ const commands = {
   frame(p) {
     // a janela manda o quadro de todos os dispositivos; só os que mudaram vão de novo ao hardware (a RAM respirando não
     // faz o teclado regravar tudo). Parado, cada um ainda é reenviado ~1×/s: há aparelhos que voltam ao padrão sozinhos.
-    const now = Date.now();
+    const now = performance.now();
     for (const id in p) {
       const changed = !sameDeviceFrame(p[id], state.frames[id]);
       state.frames[id] = p[id]; // inclusive de quem ainda está iniciando: começa já com as cores certas
@@ -157,6 +153,7 @@ const commands = {
     }
     scheduleRender();
   },
+  usbChanged() { each('usbChanged'); },
   rescan() { each('rescan'); },
   resume() { each('rescan'); startLoops(); }, // volta da suspensão: o 'shutdown' parou os laços e fechou as conexões
   ramRedetect() { providers.ram.redetect(); },
@@ -176,8 +173,16 @@ const commands = {
   }
 };
 
-port.on('message', ({ data }) => {
+let framePort = null;
+port.on('message', ({ data, ports }) => {
   const { type, payload } = data || {};
+  if (type === 'direct') { // canal direto com a janela: só quadros de cores
+    framePort?.close();
+    framePort = ports[0];
+    framePort.on('message', e => commands.frame(e.data || {}));
+    framePort.start();
+    return;
+  }
   if (commands[type]) commands[type](payload || {});
   else console.error('motor: comando desconhecido', type);
 });

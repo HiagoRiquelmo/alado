@@ -4,6 +4,7 @@
 // Formato do índice:
 // { "name": "...", "description": "...", "effects": [ { "id", "name", "publisher", "description",
 //   "category", "tags": [], "version": "1.0.0", "file": "efeitos/x.html", "image": "imagens/x.png", "updated": "2026-01-01" } ] }
+// Só no pacote que vem com o app: "replaces": [SHA-1 dos arquivos de versões anteriores] (ver refreshExtras).
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -26,6 +27,8 @@ function cmpVersion(a = '0', b = '0') {
 
 const slug = s => String(s || 'efeito').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\- ]+/g, '').trim().slice(0, 60) || 'efeito';
 
+const textHash = s => crypto.createHash('sha1').update(s.replace(/\r\n/g, '\n')).digest('hex');
+
 class Explore {
   constructor({ net, dataDir, bundledDir, deleteBundled = false, t = k => k }) {
     this.deleteBundled = deleteBundled; // só no app instalado: no desenvolvimento a pasta do pacote é o próprio repositório
@@ -35,8 +38,8 @@ class Explore {
     this.cacheDir = path.join(dataDir, 'explore-cache');
     this.localDir = path.join(dataDir, 'efeitos-recebidos');
     this.installedFile = path.join(dataDir, 'explore-installed.json');
-    // 26.12.14: itens não instalados que a pessoa removeu do app (chaves). A lista sobrevive a atualizações, que
-    // trazem de volta os arquivos do pacote de extras; "Restaurar removidos" a esvazia.
+    // itens não instalados que a pessoa removeu do app (chaves). A lista sobrevive a atualizações, que
+    // trazem de volta os arquivos do pacote de extras; "Restaurar excluídos" a esvazia.
     this.removedFile = path.join(dataDir, 'explore-removidos.json');
     this.items = new Map();
     this.queue = Promise.resolve();
@@ -111,12 +114,12 @@ class Explore {
       const bundled = [];
       for (const e of JSON.parse(fs.readFileSync(this.bundledIndex, 'utf8')).effects || []) {
         const html = e.file ? read(path.join(base, e.file)) : null;
-        if (html) bundled.push({ html, image: e.image ? read(path.join(base, e.image)) : null });
+        if (html) bundled.push({ html, replaces: e.replaces || [], image: e.image ? read(path.join(base, e.image)) : null });
       }
       for (const name of fs.readdirSync(userDir).filter(f => /\.html?$/i.test(f))) {
         const file = path.join(userDir, name);
         const html = read(file);
-        const match = html && bundled.find(b => b.html.equals(html));
+        const match = html && bundled.find(b => b.html.equals(html) || b.replaces.includes(textHash(html.toString('utf8'))));
         if (!match) continue;
         const img = findImage(file);
         fs.rmSync(file, { force: true });
@@ -134,6 +137,27 @@ class Explore {
     const prefix = `${EXTRAS_SOURCE}::`;
     return Object.entries(this.installed()).filter(([k]) => k.startsWith(prefix)).map(([k, v]) => ({ file: v.file, extrasId: k.slice(prefix.length) }));
   }
+  /**
+   * Efeito do pacote corrigido numa versão nova do app: a cópia instalada é trocada sozinha, desde que seja idêntica a
+   * uma já publicada ("replaces" no índice: SHA-1 do arquivo antigo, com fim de linha \n). Alterada pela pessoa: fica,
+   * e o Descobrir oferece a atualização. Devolve os arquivos trocados.
+   */
+  refreshExtras() {
+    if (!this.bundledIndex || !fs.existsSync(this.bundledIndex)) return [];
+    const inst = this.installed(), base = path.dirname(this.bundledIndex), done = [];
+    for (const e of readJson(this.bundledIndex, {}).effects || []) {
+      const cur = inst[`${EXTRAS_SOURCE}::${e.id}`];
+      if (!e.replaces || !cur || cmpVersion(e.version, cur.version) <= 0) continue;
+      try {
+        if (!e.replaces.includes(textHash(fs.readFileSync(cur.file, 'utf8')))) continue;
+        fs.copyFileSync(path.join(base, e.file), cur.file);
+        cur.version = e.version;
+        done.push(cur.file);
+      } catch (err) { console.warn('Efeito do pacote não atualizado', e.id, err.message); } // apagado à mão, pasta protegida
+    }
+    if (done.length) this.saveInstalled(inst);
+    return done;
+  }
   saveInstalled(m) { writeJson(this.installedFile, m, 1); }
   forgetFile(file) {
     const m = this.installed();
@@ -142,9 +166,9 @@ class Explore {
   }
 
   /** Lê um arquivo do catálogo: do disco (pacote de extras, file://) ou da internet. */
-  async fetchBuf(url, max) {
+  async fetchBuf(url, max, timeout = 30000) {
     if (url.startsWith('file:')) return fs.readFileSync(fileURLToPath(url));
-    const r = await this.net.fetch(url, { headers: { 'User-Agent': 'Alado' } });
+    const r = await this.net.fetch(url, { headers: { 'User-Agent': 'Alado' }, signal: AbortSignal.timeout(timeout) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const len = Number(r.headers.get('content-length') || 0);
     if (len && len > max) throw new Error(this.t('explore.tooBig'));
@@ -154,7 +178,7 @@ class Explore {
   }
 
   async fetchIndex(url) {
-    const buf = await this.fetchBuf(url, MAX_HTML);
+    const buf = await this.fetchBuf(url, MAX_HTML, 8000); // a aba Descobrir espera por esta resposta
     const index = JSON.parse(buf.toString('utf8'));
     if (!Array.isArray(index.effects)) throw new Error(this.t('explore.badIndex'));
     return index;
@@ -234,7 +258,9 @@ class Explore {
     const results = await Promise.all(remoteUrls.map(u => this.loadRemote(u, refresh).then(r => [u, r])));
     for (const [u, r] of results) {
       out.sources.push({ url: u, name: r.index?.name || u, ok: r.ok, offline: !!r.offline, error: r.error, count: r.index?.effects?.length || 0 });
-      if (r.index) for (const e of r.index.effects) add(u, r.index.name || u, e);
+      if (r.index) for (const e of r.index.effects) {
+        try { add(u, r.index.name || u, e); } catch (err) { console.warn('Item inválido na fonte', u, err.message); } // endereço malformado
+      }
     }
     this.items = items;
     return out;
@@ -250,7 +276,7 @@ class Explore {
   async readEffect(key) {
     const html = await this.readHtml(key);
     const props = parseEffect(html).properties;
-    // v2.12: dados para o popup de informações (tamanho do arquivo e os ajustes que o efeito oferece)
+    // dados para o popup de informações (tamanho do arquivo e os ajustes que o efeito oferece)
     const info = { size: Buffer.byteLength(html), properties: props.map(p => ({ property: p.property, label: p.label || p.property, type: p.type || '' })) };
     return { html, params: Object.fromEntries(props.map(p => [p.property, p.default])), info };
   }
@@ -276,7 +302,6 @@ class Explore {
         for (let n = 2; fs.existsSync(file); n++) file = path.join(destDir, `${base} (${n}).html`);
       }
       fs.writeFileSync(file, html);
-      // imagem de capa com o mesmo nome do arquivo
       if (it.image) {
         try {
           const ext = (path.extname(new URL(it.image).pathname) || '.png').toLowerCase();

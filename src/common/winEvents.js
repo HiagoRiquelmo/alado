@@ -1,6 +1,6 @@
 'use strict';
 // Eventos e janelas do Windows via koffi, sem PowerShell e sem conferência repetida (polling). Usado pelo processo do
-// papel de parede (pausa atrás de tela cheia) e pelo principal (perfis por programa, 26.12.14).
+// papel de parede (pausa atrás de tela cheia) e pelo principal (perfis por programa).
 // Os tipos do koffi (koffi.proto) têm nome global por processo: este módulo é o único que declara WinEventProc e
 // EnumWindowsProc (EnumProc é exportado; desktop.js usa).
 const koffi = require('koffi');

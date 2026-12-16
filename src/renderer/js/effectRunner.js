@@ -138,7 +138,7 @@ class EffectRunner {
     // quadros/amostras que ainda cheguem da fonte anterior (já destruída) são ignorados
     const token = this.token = {};
     const mine = () => this.token === token;
-    // 26.12.12: a imagem e as cores do efeito anterior ficam até o novo mandar o primeiro quadro/amostra. Antes eram
+    // a imagem e as cores do efeito anterior ficam até o novo mandar o primeiro quadro/amostra. Antes eram
     // zeradas na hora: a prévia e os LEDs piscavam em preto a cada troca de efeito (o iframe novo leva ~100–300 ms
     // para começar). Se o novo não mandar nada em 1,5 s, zera do mesmo jeito: os LEDs não ficam presos nas cores
     // antigas e a última captura do Ambiente da Tela (que pode mostrar a própria janela do Alado) não fica na prévia.

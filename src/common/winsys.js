@@ -73,34 +73,23 @@ function snapshotNames() {
     return list && [...new Set(list.map(p => p.name))];
   } catch { snap = false; return null; }
 }
-/** [{ pid, name }] (nome sem ".exe", minúsculas) pela foto do Windows, ou null. */
+/** [{ pid, parent, name }] (nome sem ".exe", minúsculas) pela foto do Windows, ou null. */
 function processEntries() {
   const h = snap.create(0x2, 0); // TH32CS_SNAPPROCESS
   if (!h || h === -1) return null;
-  const SIZE = 568, entry = Buffer.alloc(SIZE), out = []; // PROCESSENTRY32W (x64): pid no byte 8, nome em UTF-16 a partir do 44
+  const SIZE = 568, entry = Buffer.alloc(SIZE), out = []; // PROCESSENTRY32W (x64): pid no byte 8, pai no 32, nome em UTF-16 a partir do 44
   entry.writeUInt32LE(SIZE, 0);
   for (let ok = snap.first(h, entry); ok; ok = snap.next(h, entry)) {
     const raw = entry.subarray(44, 44 + 520).toString('utf16le');
-    out.push({ pid: entry.readUInt32LE(8), name: raw.slice(0, raw.indexOf('\0') >>> 0).replace(/\.exe$/i, '').toLowerCase() });
+    out.push({ pid: entry.readUInt32LE(8), parent: entry.readUInt32LE(32), name: raw.slice(0, raw.indexOf('\0') >>> 0).replace(/\.exe$/i, '').toLowerCase() });
   }
   snap.close(h);
   return out;
 }
-/** Processos em execução com o PID (26.12.14, perfis por programa): [{ pid, name }], ou [] sem koffi. Sem cache. */
+/** Processos em execução: [{ pid, parent, name }], ou [] sem koffi. Sem cache. */
 function processList() {
   if (snap === false || (!snap && snapshotNames() === null)) return [];
   try { return processEntries() || []; } catch { return []; }
-}
-/** Árvore de processos (pid → pai) pela mesma foto do Windows. null se o koffi não estiver disponível. */
-function processParents() {
-  if (snap === false || (!snap && snapshotNames() === null)) return null;
-  const h = snap.create(0x2, 0);
-  if (!h || h === -1) return null;
-  const SIZE = 568, entry = Buffer.alloc(SIZE), parents = new Map(); // PROCESSENTRY32W (x64): pid no byte 8, pai no 32
-  entry.writeUInt32LE(SIZE, 0);
-  for (let ok = snap.first(h, entry); ok; ok = snap.next(h, entry)) parents.set(entry.readUInt32LE(8), entry.readUInt32LE(32));
-  snap.close(h);
-  return parents;
 }
 
 // Memória por processo como o Gerenciador de Tarefas mostra na coluna "Memória": conjunto de trabalho privado
@@ -153,10 +142,10 @@ function processCreated(pid) {
     return api.times(h, c, x, k, u) ? c.readBigUInt64LE(0) : null;
   });
 }
-/** Soma da memória (bytes, como no Gerenciador de Tarefas) de um processo e de todos os filhos dele. */
+/** Soma da memória (bytes, como no Gerenciador de Tarefas) de um processo e de todos os filhos dele, ou null. */
 function processTreeMemory(rootPid) {
-  const parents = processParents();
-  if (!parents || !parents.has(rootPid)) return null;
+  const parents = new Map(processList().map(p => [p.pid, p.parent]));
+  if (!parents.has(rootPid)) return null;
   // O Windows guarda o PID do pai mesmo depois que ele fecha, e o PID volta a ser usado: um processo antigo (um
   // navegador, por exemplo) pode "ter como pai" um processo nosso que nasceu depois dele. Filho de verdade é
   // criado depois do pai; os outros ficam de fora.
@@ -173,7 +162,7 @@ function processTreeMemory(rootPid) {
   }
   let bytes = 0;
   for (const pid of pids) bytes += privateWorkingSet(pid) || 0;
-  return { bytes, pids };
+  return bytes;
 }
 
 let procCache = null;

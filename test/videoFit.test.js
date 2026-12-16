@@ -2,8 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const tmp = require('./_tmp');
 const { VideoFit, targetSize } = require('../src/main/videoFit');
 
 const disp = (w, h, s = 1) => ({ bounds: { width: w, height: h }, scaleFactor: s });
@@ -24,10 +24,10 @@ test('targetSize: 4K num 1080p reduz; pequeno ou quase igual não', () => {
   assert.equal(odd.width % 2, 0); assert.equal(odd.height % 2, 0);
 });
 
-test('VideoFit.pick: original, cópia pronta, pendente, falhou', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'alado-vf-'));
+test('VideoFit.pick: original, cópia pronta, pendente, falhou', t => {
+  const dir = tmp(t);
   const vf = new VideoFit(dir);
-  vf.probe = () => ({ width: 3840, height: 2160, fps: 30, duration: 10 });
+  vf.probe = () => ({ width: 3840, height: 2160, fps: 30, seconds: 10 });
   const item = { id: 'abc', ext: '.mp4' };
   assert.deepEqual(vf.pick({ id: 'g', ext: '.gif' }, 'x.gif', [disp(1920, 1080)], 'cover'), { file: 'x.gif' });
   assert.deepEqual(vf.pick(null, 'x.mp4', [disp(1920, 1080)], 'cover'), { file: 'x.mp4' });

@@ -3,8 +3,6 @@
   "subtitle": "Tu imagen o GIF favorito brillando en la pantalla de la refrigeración líquida. Arrastra archivos aquí para añadirlos.",
   "preview": "Vista previa de la pantalla",
   "rotate": "Girar 90°",
-  "fitCover": "Rellenar",
-  "fitContain": "Mostrar completa",
   "show": "Mostrar en el cooler",
   "showLabel": "Mostrar la imagen en el cooler",
   "brightness": "Brillo de la pantalla",
@@ -43,6 +41,5 @@
   "addHint": "Añadir imágenes y GIF para la pantalla del cooler",
   "clickToCheck": "Haz clic para comprobar de nuevo",
   "brightnessHint": "Brillo de la pantalla del cooler",
-  "fitHint": "Llenar toda la pantalla redonda o mostrar la imagen completa",
   "emptyText": "Añade imágenes (PNG, JPG, WebP) o GIF — con el botón o arrastrándolos aquí. Luego solo haz clic en una para mostrarla en el cooler."
 }

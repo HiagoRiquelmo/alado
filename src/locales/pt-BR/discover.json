@@ -2,7 +2,6 @@
   "installFailed": "Falha ao instalar",
   "updated": "{name} atualizado",
   "installed": "{name} instalado",
-  "byVersion": "por {publisher} · v{version}",
   "previewNote": "Prévia: o efeito roda isolado e não muda seus dispositivos.",
   "installApply": "Instalar e aplicar",
   "preview": "Pré-visualizar",

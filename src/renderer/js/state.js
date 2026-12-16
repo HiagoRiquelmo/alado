@@ -58,7 +58,10 @@ export function deviceSettings(id) {
   return s;
 }
 
-export function saveDevice(id) { set(`devices.${id}`, deviceSettings(id)); }
+const saving = new Map(); // id -> timer
+export function saveDevice(id) { clearTimeout(saving.get(id)); saving.delete(id); set(`devices.${id}`, deviceSettings(id)); }
+/** Para controles arrastados: grava uma vez, quando a mão para. */
+export function saveDeviceSoon(id) { clearTimeout(saving.get(id)); saving.set(id, setTimeout(saveDevice, 300, id)); }
 
 export function deviceName(dev) {
   const s = app.store.devices?.[dev.id];

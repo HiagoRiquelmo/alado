@@ -220,11 +220,11 @@ export function itemBounds(item, t) {
  */
 export function autoArrange(items) {
   const W = working();
-  const M = 4;
+  const M = 4, TOP = 9; // em cima sobra espaço para o nome do item, escrito acima dele
   const list = items.map(it => ({ it, base: Number(it.defaultScale) || Math.max(2, Math.min(10, CANVAS_W / 2 / Math.max(it.w, it.h * CANVAS_W / CANVAS_H))) }));
   list.sort((a, b) => (a.it.kind === 'component') - (b.it.kind === 'component') || (b.it.w * b.it.h * b.base ** 2) - (a.it.w * a.it.h * a.base ** 2));
   const tryPack = f => {
-    let x = M, y = M, rowH = 0;
+    let x = M, y = TOP, rowH = 0;
     const pos = [];
     for (const { it, base } of list) {
       const s = Math.max(1, base * f), w = it.w * s, h = it.h * s;
@@ -289,7 +289,7 @@ export function layoutBrightness() { return Number(working().brightness ?? 100);
 /** Arrastando o controle: só aplica; ao soltar (persist): grava o layout inteiro uma vez. */
 export function setLayoutBrightness(v, { persist = false } = {}) { working().brightness = v; if (persist) persistWorking(); }
 
-/** Teto do brilho geral (26.12.15): 125% = 25% acima do original. Acima de 100% as cores são multiplicadas e
+/** Teto do brilho geral: 125% = 25% acima do original. Acima de 100% as cores são multiplicadas e
  *  cortadas em 255 no amostrador, então clareia o que não está no máximo (tons médios e escuros). */
 export const MAX_BRIGHTNESS = 125;
 export function globalBrightness() { return Number(get('globalBrightness') ?? 100); }

@@ -93,12 +93,21 @@ class Library {
    * Copia arquivos para a biblioteca. Devolve { added: [id], duplicates: [id], skipped: [{ file, reason }] }.
    * reason: 'type' (formato não suportado) | 'missing' | 'error'.
    */
-  add(files, scope) {
-    const run = this.queue.then(() => this.addNow(files, scopeOf(scope) || 'wallpaper'));
+  add(files, scope, opts) {
+    const run = this.queue.then(() => this.addNow(files, scopeOf(scope) || 'wallpaper', opts));
     this.queue = run.catch(() => {});
     return run;
   }
-  async addNow(files, scope) {
+  /** link: o arquivo é do próprio app e nunca muda, então basta outro nome para ele (hardlink), sem ocupar o disco duas
+   *  vezes. Em outro disco, ou sem permissão, copia. */
+  async bringIn(file, dest, link) {
+    if (link) {
+      await fs.promises.rm(dest, { force: true }); // sobra fora do índice
+      try { return await fs.promises.link(file, dest); } catch {}
+    }
+    await fs.promises.copyFile(file, dest);
+  }
+  async addNow(files, scope, { link = false } = {}) {
     const out = { added: [], duplicates: [], skipped: [] };
     for (const file of files) {
       const ext = path.extname(file).toLowerCase();
@@ -114,7 +123,7 @@ class Library {
           continue;
         }
         const item = { id, ext, name: path.basename(file, path.extname(file)), kind: kindOf(ext), size: st.size, addedAt: Date.now(), scopes: [scope] };
-        await fs.promises.copyFile(file, this.fileOf(item));
+        await this.bringIn(file, this.fileOf(item), link);
         this.items.push(item);
         this.save();
         out.added.push(id);
@@ -123,7 +132,7 @@ class Library {
     return out;
   }
 
-  /** Miniatura gerada pela janela (PNG em data URL): imagens animadas aparecem paradas na grade (não gastam CPU). */
+  /** Miniatura (PNG em data URL, feita pelo Windows: main.js, library:thumb): imagens animadas aparecem paradas na grade (não gastam CPU). */
   saveThumb(id, dataUrl) {
     const item = this.get(id);
     const m = /^data:image\/png;base64,(.+)$/.exec(dataUrl || '');
@@ -153,7 +162,8 @@ class Library {
   remove(id) {
     const item = this.get(id);
     if (!item) return false;
-    for (const f of [this.fileOf(item), this.thumbOf(item)]) { try { fs.rmSync(f, { force: true }); } catch {} }
+    fs.rmSync(this.fileOf(item), { force: true }); // em uso por outro programa: lança, e o item continua na lista
+    try { fs.rmSync(this.thumbOf(item), { force: true }); } catch {}
     this.items = this.items.filter(i => i !== item);
     this.save();
     return true;

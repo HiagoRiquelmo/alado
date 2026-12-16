@@ -15,7 +15,7 @@ const arg = process.argv.find(a => a.startsWith('--alado-wallpaper='));
 const cfg = JSON.parse(Buffer.from(arg.split('=')[1], 'base64').toString('utf8')); // { file, fit, pauseFullscreen, pauseMaximized }
 
 // perfil próprio: não disputa a pasta (e o cache) com o app principal. Fica dentro da pasta de dados do app que o
-// abriu (cfg.dataDir, 26.12.13): uma cópia de teste com --profile não usa mais a pasta do Alado instalado.
+// abriu (cfg.dataDir): uma cópia de teste com --profile não usa mais a pasta do Alado instalado.
 app.setPath('userData', path.join(cfg.dataDir || app.getPath('userData'), 'papel-de-parede'));
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // O Chromium considera "escondida" a janela coberta por outra e descarta o que estava desenhado; ao voltar para a
@@ -27,18 +27,15 @@ const wins = [];
 
 // ajuste da imagem (esticar, girar, mover): o app grava em cfg.transformFile e as janelas aplicam na hora
 const readTransform = () => { try { return fs.readFileSync(cfg.transformFile, 'utf8'); } catch { return ''; } };
-let lastTransform = null;
-function watchTransform() {
-  if (!cfg.transformFile) return;
-  lastTransform = readTransform();
-  fs.watchFile(cfg.transformFile, { interval: 250 }, () => {
-    const tr = readTransform();
-    if (!tr || tr === lastTransform) return;
-    lastTransform = tr;
-    for (const w of wins) if (!w.isDestroyed()) w.webContents.send('transform', tr);
-  });
+let lastTransform = readTransform();
+function checkTransform() {
+  const tr = readTransform();
+  if (!tr || tr === lastTransform) return;
+  lastTransform = tr;
+  for (const w of wins) if (!w.isDestroyed()) w.webContents.send('transform', tr);
 }
 let cleaned = false;
+let attachFails = 0;
 
 function cleanup({ redraw = true } = {}) {
   if (cleaned) return;
@@ -48,6 +45,7 @@ function cleanup({ redraw = true } = {}) {
 }
 
 function create() {
+  let failed = false; // conta uma falha por tentativa, não por monitor
   for (const d of screen.getAllDisplays()) {
     const w = new BrowserWindow({
       x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height,
@@ -61,10 +59,14 @@ function create() {
     w.paused = false;
     w.shown = false;
     w.once('ready-to-show', () => {
-      // 26.12.12: entra escondida atrás do papel de parede do Windows e só sobe quando a página avisa que o primeiro
+      // entra escondida atrás do papel de parede do Windows e só sobe quando a página avisa que o primeiro
       // quadro está na tela (ipc 'ready'); se o aviso não vier em 6 s, sobe assim mesmo
-      try { w.host = desktop.attach(w, w.rect, { hidden: true }); w.showInactive(); syncPause(); setTimeout(() => reveal(w), 6000); }
-      catch (e) { process.stdout.write('erro ' + (e.i18n ? createI18n(cfg.lang).t(e.i18n) : e.message) + '\n'); cleanup(); app.exit(1); }
+      try { w.host = desktop.attach(w, w.rect, { hidden: true }); if (wins.every(x => x.host)) attachFails = 0; w.showInactive(); syncPause(); setTimeout(() => reveal(w), 6000); }
+      catch (e) {
+        // o Explorer está abrindo ou reiniciando e ainda não tem a camada dos ícones: espera por ele (até ~8 s)
+        if (!failed) { failed = true; attachFails++; }
+        if (attachFails < 10) return rebuild();
+        process.stdout.write('erro ' + (e.i18n ? createI18n(cfg.lang).t(e.i18n) : e.message) + '\n'); cleanup(); app.exit(1); }
     });
     wins.push(w);
   }
@@ -119,7 +121,6 @@ function syncPause() {
 
 app.whenReady().then(() => {
   create();
-  watchTransform();
   // reage na hora à troca de janela (minimizar, Win+D, alt+tab, maximizar); a conferência a cada 5 s só cobre
   // algum evento perdido
   try { desktop.onForegroundChange(syncPause); } catch (e) { process.stdout.write('aviso ' + e.message + '\n'); }
@@ -130,11 +131,18 @@ app.whenReady().then(() => {
 });
 
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
-setInterval(() => {
-  if ((cfg.runFile && !fs.existsSync(cfg.runFile)) || (cfg.parentPid && !alive(cfg.parentPid))) { cleanup(); app.exit(0); }
+function checkRun() {
+  let run = '';
+  try { run = fs.readFileSync(cfg.runFile, 'utf8'); } catch (e) { if (e.code === 'ENOENT') run = null; } // arquivo apagado: sair
+  if (run === null || !alive(cfg.parentPid)) { cleanup(); app.exit(0); }
   // troca de papel de parede: o novo já está na tela por cima deste; sai sem redesenhar o fundo do Windows
-  let c = ''; try { c = fs.readFileSync(cfg.runFile, 'utf8'); } catch {}
-  if (c === 'handoff') { cleanup({ redraw: false }); try { fs.rmSync(cfg.runFile, { force: true }); } catch {} app.exit(0); }
-}, 500);
+  if (run === 'handoff') { cleanup({ redraw: false }); try { fs.rmSync(cfg.runFile, { force: true }); } catch {} app.exit(0); }
+}
+// os dois arquivos ficam na pasta de dados: o Windows avisa quando algo muda nela. A conferência por tempo cobre um
+// aviso perdido e o app principal que caiu sem apagar o arquivo.
+const names = [cfg.runFile, cfg.transformFile].map(f => path.basename(f));
+const check = () => { checkRun(); checkTransform(); };
+try { fs.watch(path.dirname(cfg.runFile), (_, name) => { if (!name || names.includes(name)) check(); }).on('error', () => {}); } catch {}
+setInterval(check, 2000);
 app.on('window-all-closed', () => {});
 app.on('before-quit', () => cleanup());

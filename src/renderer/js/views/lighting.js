@@ -1,6 +1,6 @@
 // Página Iluminação: prévia ao vivo (menor) com o bloco "Tocando agora" logo embaixo — efeito tocando (nome, descrição,
-// favorito e opções), controles e a troca automática num lugar só (26.12.8) — e os ajustes abaixo dele.
-// No modo Efeito a biblioteca (Todos, Favoritos, Playlists, Descobrir) fica numa coluna vertical à direita (26.12.7).
+// favorito e opções), controles e a troca automática num lugar só — e os ajustes abaixo dele.
+// No modo Efeito a biblioteca (Todos, Favoritos, Playlists, Descobrir) fica numa coluna vertical à direita.
 // Um seletor deslizante alterna entre o modo Efeito (ajustes do efeito escolhido na aba Efeitos) e o modo Layout.
 import { app, on, set, deviceSettings, saveDevice, deviceName, navigate } from '../state.js';
 import { h, paramControl, slider, switchEl, prompt, confirmDialog, modal, toast, fmtTime, moreButton, requiredName, fillConsole, icon as ico } from '../ui.js';
@@ -16,6 +16,7 @@ import { hardwareSaveDialog } from '../hardwareSave.js';
 import { renderEffects } from './effects.js';
 import { isSoundMode, screenParamShown } from '../screenSource.js';
 import { profilesPanel } from '../appProfiles.js';
+import { togglePause } from '../quickControls.js';
 
 /** Nome mostrado de um layout: o "Padrão" criado pelo app aparece traduzido (o nome guardado não muda). */
 const layoutLabel = n => (n === 'Padrão' ? t('lighting.defaultLayout') : n); // i18n-dado
@@ -26,13 +27,13 @@ export function renderLighting(root, opts = {}) {
   let tab = opts.tab || app.store.ui.lightingTab;
   let editor = null;
   let selection = [];
-  let profiles = null; // painel "Perfis por programa" (26.12.14), desenhado junto com os ajustes do efeito
+  let profiles = null; // painel "Perfis por programa", desenhado junto com os ajustes do efeito
 
   const canvas = h('canvas', { width: CANVAS_W, height: CANVAS_H });
   const ctx = canvas.getContext('2d');
   const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  const pausedEl = h('div', { class: 'paused hidden', onclick: () => pb.setPaused(false) }, h('span', { class: 'paused-pill' }, ico('play', 'fill'), t('lighting.pausedPill')));
-  // Ambiente da Tela ligado + modo Efeito: no lugar da prévia, a imagem "Anjo Caído Entre Nuvens Tempestuosas" (v2.9;
+  const pausedEl = h('div', { class: 'paused hidden', onclick: togglePause }, h('span', { class: 'paused-pill' }, ico('play', 'fill'), t('lighting.pausedPill')));
+  // Ambiente da Tela ligado + modo Efeito: no lugar da prévia, a imagem "Anjo Caído Entre Nuvens Tempestuosas" (
   // antes eram as cenas Lo-Fi animadas). Uma imagem parada: nenhum custo enquanto está à vista.
   const lofiLayer = h('div', { class: 'lofi-layer angel-layer', 'aria-hidden': 'true' });
   const stage = h('div', { class: 'stage' }, canvas, overlay, pausedEl, lofiLayer);
@@ -42,15 +43,15 @@ export function renderLighting(root, opts = {}) {
   const autoBox = h('div', { class: 'now-auto', id: 'autoSwitch' });
   const nowCard = h('section', { class: 'card now-card', 'aria-label': t('lighting.nowPlaying') }, nowHead, player, h('div', { class: 'sep' }), autoBox);
   const below = h('div', { class: 'lt-below' });
-  // biblioteca de efeitos (Todos, Favoritos, Playlists, Descobrir) logo abaixo da prévia, só na subaba Efeitos.
+  // biblioteca de efeitos (Todos, Favoritos, Playlists, Descobrir) à direita da prévia, só no modo Efeito.
   // Contêiner próprio: trocar de efeito redesenha "below", e a busca/rolagem da biblioteca continuam onde estavam.
   const library = h('div', { class: 'lt-library' });
   const libCol = h('aside', { class: 'lt-libcol', 'aria-label': t('effects.title') }, library);
-  // ajustes (26.12.6): antes numa coluna à direita; agora numa grade logo abaixo da prévia, como no Papel de Parede
+  // ajustes: numa grade logo abaixo da prévia, como no Papel de Parede
   const side = h('div', { class: 'lt-settings' });
   const modeToggle = h('div', { class: 'mode-toggle' });
   const subtitle = h('div', { class: 'page-sub' });
-  // v2.9: o seletor Efeitos/Layout fica na linha do título, alinhado à borda direita da prévia (não à do app)
+  // o seletor Efeitos/Layout fica na linha do título, alinhado à borda direita da prévia (não à do app)
   const ltRoot = h('div', { class: 'lt stacked' },
     h('div', { class: 'lt-main' },
       h('div', { class: 'lt-head' }, h('div', { class: 'grow' }, h('h1', {}, t('lighting.title')), subtitle), modeToggle),
@@ -60,10 +61,10 @@ export function renderLighting(root, opts = {}) {
   root.append(ltRoot);
   let disposeLibrary = null;
   function syncLibrary() {
-    if (tab === 'effects' && !disposeLibrary) disposeLibrary = renderEffects(library, { embedded: true }) || (() => {});
+    if (tab === 'effects' && !disposeLibrary) disposeLibrary = renderEffects(library);
     else if (tab !== 'effects' && disposeLibrary) { disposeLibrary(); disposeLibrary = null; library.replaceChildren(); }
     ltRoot.classList.toggle('with-lib', tab === 'effects');
-    // v2.9: no Layout, prévia à esquerda e Brilho, Layout e Itens à direita; embaixo da prévia só o dispositivo clicado
+    // no Layout, prévia à esquerda e Brilho, Layout e Itens à direita; embaixo da prévia só o dispositivo clicado
     ltRoot.classList.toggle('layout-split', tab === 'layouts');
     nowCard.hidden = tab !== 'effects';
     // Efeito: nome do efeito logo abaixo do "Tocando agora" e os ajustes depois; Layout: a lista vem antes da ajuda
@@ -72,7 +73,7 @@ export function renderLighting(root, opts = {}) {
   subs.push(() => disposeLibrary?.());
 
   const pSub = h('div', { class: 'player-sub' });
-  const pPlay = h('button', { class: 'pbtn play', title: t('lighting.playPause'), onclick: () => pb.setPaused(!app.store.canvasPaused) });
+  const pPlay = h('button', { class: 'pbtn play', title: t('lighting.playPause'), onclick: togglePause });
   const pShuffle = h('button', { class: 'pbtn', title: t('lighting.shuffle'), onclick: () => pb.setShuffle(!app.store.timer.shuffle) }, ico('shuffle', 'fill'));
   player.append(
     h('div', { class: 'player-now' }, pSub),
@@ -114,7 +115,7 @@ export function renderLighting(root, opts = {}) {
   const lofiActive = () => tab === 'effects' && !!pb.activeEffect()?.screen;
   function syncLofi() {
     const on = lofiActive();
-    // v2.10: um aviso curto na própria imagem explica por que ela está ali
+    // um aviso curto na própria imagem explica por que ela está ali
     if (on && !lofiLayer.firstChild) lofiLayer.append(h('img', { class: 'angel-img', src: 'assets/anjo-caido.jpg', alt: '', draggable: 'false', decoding: 'async' }),
       h('div', { class: 'angel-note' }, ico('info'), h('span', {}, t('lighting.angelNote'))));
     stage.classList.toggle('lofi-on', on);
@@ -125,10 +126,13 @@ export function renderLighting(root, opts = {}) {
   updateStageBits();
 
   // Intensidade = brilho geral de todos os dispositivos (0–125%): no painel Brilho do modo Layout e no Ajustes do efeito
+  let intensity = null;
   function intensityParam() {
-    return h('div', { class: 'param', title: t('lighting.intensityHint') }, h('label', {}, t('lighting.intensity')),
-      slider({ max: L.MAX_BRIGHTNESS, value: L.globalBrightness(), suffix: '%', onInput: v => L.setGlobalBrightness(v), onChange: v => L.setGlobalBrightness(v, { persist: true }) }));
+    intensity = slider({ max: L.MAX_BRIGHTNESS, value: L.globalBrightness(), suffix: '%', onInput: v => L.setGlobalBrightness(v), onChange: v => L.setGlobalBrightness(v, { persist: true }) });
+    return h('div', { class: 'param', title: t('lighting.intensityHint') }, h('label', {}, t('lighting.intensity')), intensity);
   }
+  const syncIntensity = () => intensity?.setValue(L.globalBrightness()); // mudado pela bandeja ou por um atalho
+  sub('lightsOff', syncIntensity);
   function brightnessPanel() {
     return h('div', { class: 'panel lt-bright' }, h('h3', {}, t('lighting.brightness')),
       intensityParam());
@@ -195,11 +199,11 @@ export function renderLighting(root, opts = {}) {
         h('div', { class: 'lt-fx-name' }, fxName(fx)),
         desc ? h('div', { class: 'muted', style: { marginTop: '4px' } }, desc) : null),
       h('div', { class: 'row' },
-        h('button', { class: `star ${fav ? 'on' : ''}`, title: fav ? t('effects.unfavorite') : t('effects.favorite'), 'aria-pressed': String(fav), onclick: () => { pb.toggleFavorite(fx.id); renderEffectBelow(); } }, ico('star')),
+        h('button', { class: `star ${fav ? 'on' : ''}`, title: fav ? t('effects.unfavorite') : t('effects.favorite'), 'aria-pressed': String(fav), onclick: () => pb.toggleFavorite(fx.id) }, ico('star')),
         moreButton(() => [
           { label: t('effects.addToPlaylist'), action: () => addToPlaylistDialog(fx.id) },
           { label: consoleOpen ? t('lighting.hideConsole') : t('lighting.showConsole'), action: () => { consoleOpen = !consoleOpen; renderEffectBelow(); } }]),
-        gravarButton(fx))); // 26.12.10: Gravar à direita dos três pontinhos
+        gravarButton(fx))); // Gravar à direita dos três pontinhos
     if (consoleOpen) {
       const con = h('div', { class: 'console' });
       const draw = () => fillConsole(con, runner.consoleLines);
@@ -212,7 +216,7 @@ export function renderLighting(root, opts = {}) {
   }
 
   // Ações rápidas acima do Brilho: "Gravar no hardware" e "Preset". O pop-up de Preset concentra tudo dos presets
-  // do efeito (salvar os ajustes atuais, aplicar, excluir); o "Restaurar padrão" fica no painel (26.12.15).
+  // do efeito (salvar os ajustes atuais, aplicar, excluir); o "Restaurar padrão" fica no painel.
   function presetDialog(fx) {
     const input = h('input', { class: 'input grow', placeholder: t('lighting.presetPlaceholder'), 'aria-label': t('lighting.presetName'), autocomplete: 'off' });
     const err = h('div', { class: 'dim', role: 'alert', style: { color: 'var(--danger)', minHeight: '16px' } });
@@ -241,7 +245,7 @@ export function renderLighting(root, opts = {}) {
       h('h3', { style: { margin: '4px 0 0' } }, t('lighting.presets')), list);
     return modal(t('lighting.presetButton'), body, [{ label: t('common.close'), primary: true }]);
   }
-  // 26.12.9: "Gravar" mora no bloco "Tocando agora"; "Preset" no cabeçalho do painel "Ajustes do efeito"
+  // "Gravar" mora no bloco "Tocando agora"; "Preset" no cabeçalho do painel "Ajustes do efeito"
   function gravarButton(fx) {
     return h('button', { class: 'btn sm', title: t('hwsave.buttonHint'), disabled: !fx, onclick: hardwareSaveDialog }, ico('download'), t('hwsave.storeButton'));
   }
@@ -253,12 +257,12 @@ export function renderLighting(root, opts = {}) {
     side.innerHTML = '';
     side.classList.remove('layout-mode');
     const fx = pb.activeEffect();
-    // 26.12.9: Brilho e Ajustes do efeito num painel só (a intensidade geral vem primeiro), com o Preset no cabeçalho
+    // Brilho e Ajustes do efeito num painel só (a intensidade geral vem primeiro), com o Preset no cabeçalho
     const paramsPanel = h('div', { class: 'panel fx-settings' },
       h('div', { class: 'panel-head' }, h('h3', {}, t('lighting.effectSettings')), presetButton(fx)),
       intensityParam());
     side.append(paramsPanel);
-    // 26.12.14: perfis por programa ao lado dos ajustes do efeito
+    // perfis por programa ao lado dos ajustes do efeito
     profiles = profilesPanel();
     side.append(profiles.el);
     if (fx) {
@@ -273,7 +277,7 @@ export function renderLighting(root, opts = {}) {
         if (fx.screen && !screenParamShown(p.property, params)) continue; // Ambiente da Tela: só os da função escolhida
         paramsPanel.append(paramControl(p, params[p.property], v => { pb.setEffectParam(fx, p.property, v); if (p.property === 'react') renderEffectSide(); }, fxScope(fx)));
       }
-      // 26.12.15: "Restaurar padrão" saiu do pop-up de Preset e fica à esquerda, abaixo do último ajuste
+      // "Restaurar padrão" à esquerda, abaixo do último ajuste
       paramsPanel.append(h('div', { class: 'row fx-reset' },
         h('button', { class: 'btn sm', onclick: () => { pb.resetEffectParams(fx); toast(t('lighting.resetDone')); } }, t('lighting.resetButton'))));
 
@@ -281,6 +285,7 @@ export function renderLighting(root, opts = {}) {
   }
 
   // troca automática: dentro do bloco "Tocando agora"
+  let editingAuto = false;
   function renderAuto() {
     autoBox.innerHTML = '';
     const tm = app.store.timer;
@@ -291,6 +296,14 @@ export function renderLighting(root, opts = {}) {
     const amount = h('input', { class: 'input num', type: 'number', min: 1, value: tm.intervalSec / best, 'aria-label': t('lighting.every') });
     const plSel = h('select', { class: 'input', 'aria-label': t('lighting.queue') }, h('option', { value: '' }, t('lighting.allEffects')), pls.map(p => h('option', { value: p.id, selected: p.id === tm.playlistId }, p.name)));
     const remaining = h('span', { class: 'dim' });
+    // mexer no tempo ou na fila já vale (e fica gravado); o bloco não é redesenhado para não tirar o foco do campo
+    const save = () => {
+      editingAuto = true;
+      pb.configureTimer(Number(amount.value) * Number(unitSel.value), plSel.value);
+      editingAuto = false;
+      amount.value = app.store.timer.intervalSec / Number(unitSel.value);
+    };
+    for (const el of [amount, unitSel, plSel]) el.onchange = save;
     autoBox.append(
       h('div', { class: 'player-label' }, t('lighting.autoSwitch')),
       h('div', { class: 'now-auto-row' },
@@ -298,8 +311,8 @@ export function renderLighting(root, opts = {}) {
         h('div', { class: 'row grow' }, h('span', { class: 'dim' }, t('lighting.queue')), plSel),
         h('div', { class: 'row' },
           tm.active
-            ? h('button', { class: 'btn sm danger', onclick: () => { pb.stopTimer(); renderAuto(); } }, ico('stop', 'fill'), t('effects.stop'))
-            : h('button', { class: 'btn sm primary', onclick: () => { pb.startTimer(Number(amount.value) * Number(unitSel.value), plSel.value || null); renderAuto(); } }, ico('play', 'fill'), t('lighting.start')),
+            ? h('button', { class: 'btn sm danger', onclick: () => pb.stopTimer() }, ico('stop', 'fill'), t('effects.stop'))
+            : h('button', { class: 'btn sm primary', onclick: () => pb.startTimer(Number(amount.value) * Number(unitSel.value), plSel.value) }, ico('play', 'fill'), t('lighting.start')),
           remaining)));
     const tick = () => { remaining.textContent = app.store.timer.active ? t('lighting.nextInLower', { time: fmtTime(pb.timerRemainingMs()) }) : ''; };
     tick();
@@ -307,20 +320,26 @@ export function renderLighting(root, opts = {}) {
   }
 
   sub('effect', () => { syncLofi(); if (tab === 'effects') { renderEffectBelow(); renderEffectSide(); renderAuto(); } });
-  sub('timer', () => { if (tab === 'effects') renderAuto(); });
+  sub('timer', () => { if (tab === 'effects' && !editingAuto) renderAuto(); });
+  sub('store', path => {
+    if (path === 'globalBrightness') syncIntensity();
+    else if (tab !== 'effects') return;
+    else if (path === 'playlists') renderAuto();
+    else if (path === 'favorites') renderEffectBelow();
+  });
   sub('profiles', () => { if (tab === 'effects') profiles?.draw(); });
   sub('fxconsole', () => renderEffectBelow.drawConsole?.());
 
   function renderLayoutSide() {
     side.innerHTML = '';
-    side.classList.add('layout-mode'); // v2.9: Brilho, Layout e Itens empilhados na coluna à direita da prévia
+    side.classList.add('layout-mode'); // Brilho, Layout e Itens empilhados na coluna à direita da prévia
     const Ls = app.store.layouts;
     const dirty = L.isDirty();
     const sel = h('select', { class: 'input grow', 'aria-label': t('lighting.layout'), onchange: async e => {
       if (L.isDirty() && !await confirmDialog(t('lighting.unsavedTitle'), t('lighting.unsavedText'), t('lighting.switch'))) { e.target.value = Ls.current; return; }
       L.loadLayout(e.target.value); editor?.setSelection([]); renderLayoutSide();
     } }, L.layoutNames().map(n => h('option', { value: n, selected: n === Ls.current }, layoutLabel(n))));
-    const validName = v => requiredName(v) || (/[\\/]/.test(v) ? t('lighting.badName') : null);
+    const newName = v => requiredName(v) || (/[\\/]/.test(v) ? t('lighting.badName') : Ls.list[v] ? t('lighting.exists') : null);
     side.append(
       brightnessPanel(),
       h('div', { class: 'panel col lt-layout-panel' },
@@ -332,17 +351,18 @@ export function renderLighting(root, opts = {}) {
           dirty ? h('button', { class: 'btn sm primary', onclick: () => { L.saveLayout(); toast(t('lighting.layoutSaved')); renderLayoutSide(); } }, t('common.save')) : null,
           moreButton(() => [
             { label: t('lighting.saveAsMenu'), action: async () => {
-              const n = await prompt(t('lighting.saveAs'), { label: t('lighting.newLayoutName'), validate: validName });
+              const n = await prompt(t('lighting.saveAs'), { label: t('lighting.newLayoutName'), validate: newName });
               if (n) { L.saveLayout(n); toast(t('lighting.layoutCreated', { name: n })); renderLayoutSide(); }
             } },
             { label: t('lighting.newEmptyMenu'), action: async () => {
-              const n = await prompt(t('lighting.newEmpty'), { label: t('effects.name'), validate: v => validName(v) || (Ls.list[v] ? t('lighting.exists') : null) });
+              const n = await prompt(t('lighting.newEmpty'), { label: t('effects.name'), validate: newName });
               if (n) { L.newLayout(n); renderLayoutSide(); editor?.render(); }
             } },
             { label: t('lighting.discard'), disabled: !L.isDirty(), action: () => { L.loadLayout(Ls.current); editor?.render(); renderLayoutSide(); toast(t('lighting.discarded')); } },
             '-',
             { label: t('lighting.autoArrange'), action: async () => {
               if (!await confirmDialog(t('lighting.autoArrange'), t('lighting.autoArrangeText'), t('lighting.arrange'))) return;
+              editor?.record();
               L.autoArrange(currentItems()); editor?.render(); renderLayoutSide(); toast(t('lighting.arranged'));
             } },
             { label: t('lighting.shortcuts'), action: shortcutsHelp },
@@ -360,11 +380,11 @@ export function renderLighting(root, opts = {}) {
     for (const it of items) { if (!groups.has(it.deviceId)) groups.set(it.deviceId, []); groups.get(it.deviceId).push(it); }
     const allHidden = items.length && items.every(i => L.itemTransform(i).hidden);
     tree.append(h('div', { class: 'row', style: { marginBottom: '6px' } }, h('h3', { class: 'grow', style: { margin: 0 } }, t('lighting.items', { n: items.length })),
-      h('button', { class: 'btn sm ghost', onclick: () => { for (const i of items) L.itemTransform(i).hidden = !allHidden; L.persistWorking(); editor?.render(); renderLayoutSide(); } }, allHidden ? t('lighting.showAll') : t('lighting.hideAll'))));
+      h('button', { class: 'btn sm ghost', onclick: () => { editor?.record(); for (const i of items) L.itemTransform(i).hidden = !allHidden; L.persistWorking(); editor?.render(); renderLayoutSide(); } }, allHidden ? t('lighting.showAll') : t('lighting.hideAll'))));
     if (!items.length) tree.append(h('div', { class: 'dim' }, t('lighting.noDevices')));
     for (const [devId, list] of groups) {
       const dev = app.devices.get(devId);
-      // 26.12.10: setinha na frente do hardware recolhe/expande os LEDs dele (lembrado entre aberturas)
+      // setinha na frente do hardware recolhe/expande os LEDs dele (lembrado entre aberturas)
       const collapsed = (app.store.ui.layoutCollapsed || []).includes(devId);
       const grp = h('div', { class: `grp ${collapsed ? 'collapsed' : ''}` });
       grp.append(h('button', { class: 'grp-head', 'aria-expanded': String(!collapsed), onclick: () => {
@@ -379,7 +399,7 @@ export function renderLighting(root, opts = {}) {
           if (tf.hidden) return;
           editor?.setSelection(e.ctrlKey ? [...new Set([...selection, it.key])] : [it.key]);
         } },
-          h('button', { class: 'eye', title: tf.hidden ? t('lighting.show') : t('lighting.hide'), onclick: e => { e.stopPropagation(); tf.hidden = !tf.hidden; L.persistWorking(); editor?.render(); renderLayoutSide(); } }, ico(tf.hidden ? 'eyeOff' : 'eye')),
+          h('button', { class: 'eye', title: tf.hidden ? t('lighting.show') : t('lighting.hide'), onclick: e => { e.stopPropagation(); editor?.record(); tf.hidden = !tf.hidden; L.persistWorking(); editor?.render(); renderLayoutSide(); } }, ico(tf.hidden ? 'eyeOff' : 'eye')),
           h('span', { class: 'grow', style: { opacity: tf.hidden ? 0.5 : 1 } }, it.name),
           h('span', { class: 'dim' }, `${it.leds.length}`)));
       }
@@ -426,7 +446,14 @@ export function renderLighting(root, opts = {}) {
     const tf = L.itemTransform(first);
     const multi = items.length > 1;
     const numIn = (label, key, step = 1) => h('div', { class: 'row' }, h('span', { class: 'dim', style: { width: '56px' } }, label),
-      h('input', { class: 'input num', type: 'number', step, value: +(+tf[key]).toFixed(2), 'aria-label': label, onchange: e => { const v = Number(e.target.value); editor.mutate(tt => { tt[key] = key === 'rotation' ? ((v % 360) + 360) % 360 : key === 'scale' ? Math.max(0.5, v) : v; }); renderLayoutBelow(); } }));
+      h('input', { class: 'input num', type: 'number', step, value: +(+tf[key]).toFixed(2), 'aria-label': label, onchange: e => {
+        const v = e.target.value === '' ? NaN : Number(e.target.value);
+        if (Number.isFinite(v)) editor.mutate((tt, it) => {
+          tt[key] = key === 'rotation' ? ((v % 360) + 360) % 360 : key === 'scale' ? Math.min(60, Math.max(0.5, v)) : v;
+          editor.keepVisible(it, tt);
+        });
+        renderLayoutBelow();
+      } }));
     const devS = deviceSettings(first.deviceId);
     const info = [t('lighting.grid', { w: first.w, h: first.h }), t('lighting.leds', { n: first.leds.length }),
       first.kind === 'component' ? t('lighting.componentOf', { channel: first.channel }) : null].filter(Boolean).join(' · ');

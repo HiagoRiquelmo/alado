@@ -1,6 +1,6 @@
 // Página Dispositivos: grade de dispositivos detectados e página de detalhes.
-import { app, on, emit, deviceSettings, saveDevice, deviceName, navigate, defaultTuning } from '../state.js';
-import { h, paramControl, slider, switchEl, prompt, confirmDialog, modal, toast, colorInput, moreButton, fillConsole, icon as ico } from '../ui.js';
+import { app, on, emit, deviceSettings, saveDevice, saveDeviceSoon, deviceName, navigate, defaultTuning } from '../state.js';
+import { h, paramControl, slider, switchEl, prompt, confirmDialog, modal, toast, colorInput, moreButton, fillConsole, matches, icon as ico } from '../ui.js';
 import { t, has, pluginScope } from '../i18n.js';
 import { currentItems, pulse, PULSE_MS } from '../sampler.js';
 import { componentKey } from '../layoutModel.js';
@@ -166,7 +166,7 @@ export function renderDevices(root, opts = {}) {
         list.push({ host: r.host, name: r.name, ledCount: r.ledCount });
         await save(); toast(t('devices.wledAdded', { name: r.name, n: r.ledCount })); draw();
       };
-      input.onkeydown = e => { if (e.key === 'Enter') add(); };
+      input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); add(); } }; // sem isso o Enter fecharia o diálogo
       box.replaceChildren(
         h('div', { class: 'dim' }, t('devices.wledText')),
         list.length ? null : h('div', { class: 'dim' }, t('devices.wledNone')),
@@ -282,7 +282,7 @@ export function renderDevices(root, opts = {}) {
         const val = s.params[p.property] ?? p.default;
         left.append(paramControl(p, val, v => {
           s.params[p.property] = v;
-          saveDevice(d.id);
+          saveDeviceSoon(d.id);
           window.api.engine.cmd('setParam', { id: d.id, name: p.property, value: v });
         }, pluginScope(d)));
       }
@@ -359,8 +359,7 @@ export function renderDevices(root, opts = {}) {
     const list = h('div', { class: 'col', style: { height: '420px', overflow: 'auto', width: '620px' } });
     const draw = () => {
       list.innerHTML = '';
-      const ql = q.toLowerCase();
-      const items = app.components.filter(c => (!type || c.Type === type) && (!ql || `${componentLabel(c)} ${componentBrand(c)}`.toLowerCase().includes(ql)))
+      const items = app.components.filter(c => (!type || c.Type === type) && matches(`${componentLabel(c)} ${componentBrand(c)}`, q))
         .sort((a, b) => sort === 'leds' ? a.LedCount - b.LedCount : sort === 'brand' ? componentBrand(a).localeCompare(componentBrand(b)) || componentLabel(a).localeCompare(componentLabel(b)) : componentLabel(a).localeCompare(componentLabel(b)));
       for (const c of items.slice(0, 400)) list.append(h('button', { class: 'chain-item pickable', onclick: () => { replaceDefaults(chain); chain.push(instantiate(c)); dialog?.close(true); save(); toast(t('devices.componentAdded', { name: componentLabel(c) })); } },
         h('div', { class: 'grow' }, h('div', {}, componentLabel(c)), h('div', { class: 'dim' }, `${componentBrand(c)} · ${componentType(c.Type)}`)), h('span', { class: 'chip' }, t('lighting.leds', { n: c.LedCount }))));
@@ -414,7 +413,12 @@ export function renderDevices(root, opts = {}) {
       body.append(h('div', { class: 'panel', style: { marginBottom: '14px', overflow: 'auto' } }, h('h3', {}, `${item.name} · ${t('lighting.leds', { n: item.leds.length })}`), grid));
     }
     const timer = setInterval(() => {
-      for (const c of cells) { const live = app.liveColors.get(c.key); if (live) c.cell.style.background = `rgb(${live[c.i * 3]},${live[c.i * 3 + 1]},${live[c.i * 3 + 2]})`; }
+      for (const c of cells) {
+        const live = app.liveColors.get(c.key);
+        if (!live) continue;
+        const rgb = live[c.i * 3] << 16 | live[c.i * 3 + 1] << 8 | live[c.i * 3 + 2];
+        if (rgb !== c.rgb) { c.rgb = rgb; c.cell.style.background = '#' + rgb.toString(16).padStart(6, '0'); }
+      }
     }, 100);
     renderSubs.push(() => clearInterval(timer));
   }
@@ -426,7 +430,7 @@ export function renderDevices(root, opts = {}) {
     body.append(h('div', { class: 'panel' },
       h('div', { class: 'row', style: { marginBottom: '10px' } },
         h('h3', { class: 'grow', style: { margin: 0 } }, t('devices.pluginConsole')),
-        h('select', { class: 'input', 'aria-label': t('devices.level'), onchange: e => { level = e.target.value; draw(); } }, [['all', t('devices.allLevels')], ['info', 'Info'], ['warning', t('devices.warnings')], ['error', t('devices.errors')]].map(([v, l]) => h('option', { value: v }, l))),
+        h('select', { class: 'input', 'aria-label': t('devices.level'), onchange: e => { level = e.target.value; con.lastLine = null; draw(); } }, [['all', t('devices.allLevels')], ['info', 'Info'], ['warning', t('devices.warnings')], ['error', t('devices.errors')]].map(([v, l]) => h('option', { value: v }, l))),
         moreButton([
           { label: t('devices.copyConsole'), action: () => { navigator.clipboard.writeText((app.logs.get(d.id) || []).map(l => `[${new Date(l.t).toISOString()}] ${l.level}: ${l.msg}`).join('\n')); toast(t('devices.consoleCopied')); } },
           { label: t('devices.clearConsole'), action: () => { app.logs.set(d.id, []); window.api.engine.cmd('clearLogs', { id: d.id }); draw(); } },

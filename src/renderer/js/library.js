@@ -1,6 +1,6 @@
 // Partes da biblioteca de mídia usadas por mais de uma tela (Papel de Parede e Watercooler):
 // miniaturas paradas, tamanho em texto, importação e exclusão com aviso de uso.
-import { h, toast, confirmDialog, prompt, modal, moreButton, searchBox, requiredName, emptyState, icon as ico } from './ui.js';
+import { h, toast, confirmDialog, prompt, modal, moreButton, searchBox, requiredName, emptyState, matches, icon as ico } from './ui.js';
 import { t, fmtNumber } from './i18n.js';
 
 /** "230 MB", "1,2 GB" no formato do idioma. */
@@ -14,12 +14,13 @@ export function fmtBytes(n) {
 // Miniatura PNG parada, gerada uma vez pelo processo principal (miniaturas do próprio Windows: vídeo, GIF e imagem)
 // e guardada pela biblioteca: a grade não fica tocando GIFs e vídeos (isso gastava CPU com a aba aberta).
 let thumbQueue = Promise.resolve();
+const thumbFails = new Map(); // id → vezes que o Windows não soube desenhar: depois de 3, não pede mais a cada grade refeita
 /** URL da miniatura (gera e guarda se ainda não existe). Uma por vez. */
 function thumbFor(item) {
-  if (item.thumb) return Promise.resolve(item.thumb);
+  if (item.thumb || thumbFails.get(item.id) >= 3) return Promise.resolve(item.thumb);
   const job = thumbQueue.then(() => window.api.library.thumb(item.id));
   thumbQueue = job.catch(() => null);
-  return job.then(url => { if (url) item.thumb = url; return url; });
+  return job.then(url => { if (url) item.thumb = url; else thumbFails.set(item.id, (thumbFails.get(item.id) || 0) + 1); return url; }, () => null);
 }
 
 /** Resumo de uma importação, em um aviso. */
@@ -32,7 +33,7 @@ function importToast(r) {
 }
 
 /** Exclui um item, avisando antes; se estiver em uso, explica o que vai desligar. Devolve a resposta da biblioteca ou null. */
-export async function removeItem(item, scope) {
+async function removeItem(item, scope) {
   if (!await confirmDialog(t('library.removeTitle'), t('library.removeText', { name: item.name }), t('common.delete'), true)) return null;
   let r = await window.api.library.remove(item.id, false, scope);
   if (!r.ok && r.inUse) {
@@ -83,7 +84,7 @@ function mediaCard(item, { usage, onClick, menu, active }) {
 }
 
 /**
- * v2.11: popup pequeno de informações de uma mídia que vem com o app (clique no cartão fora do botão Instalar).
+ * Popup pequeno de informações de uma mídia que vem com o app (clique no cartão fora do botão Instalar).
  * Mostra a prévia de verdade (GIF animado ou vídeo tocando), a descrição, tipo, formato, tamanho e resolução.
  * Resolve true se a pessoa escolheu Instalar no popup.
  */
@@ -122,10 +123,9 @@ function starterInfo(item) {
   return p.then(v => { if (media.tagName === 'VIDEO') { media.pause(); media.removeAttribute('src'); media.load(); } return !!v; });
 }
 
-// filtros: "Animadas" junta GIFs/WebP animados e vídeos (antes os vídeos tinham um filtro só deles)
-// 26.12.11: sem o "Tudo" — só Animadas e Imagens
+// "Animadas" junta GIFs/WebP animados e vídeos
 const FILTERS = ['animated', 'image'];
-const inFilter = (item, f) => f === 'all' || (f === 'animated' ? item.kind === 'animated' || item.kind === 'video' : item.kind === f);
+const inFilter = (item, f) => (f === 'animated' ? item.kind === 'animated' || item.kind === 'video' : item.kind === f);
 
 /**
  * A biblioteca de uma prateleira (Papel de Parede ou Watercooler): filtros por tipo, busca, espaço ocupado, a grade
@@ -139,11 +139,18 @@ const inFilter = (item, f) => f === 'all' || (f === 'animated' ? item.kind === '
  */
 export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, moveTo, onChange }) {
   let lib = null, filter = 'animated', picked = false, q = '', disposed = false;
-  let starter = []; // 26.12.10: mídia que vem com o app e ainda não foi instalada (como os efeitos do Descobrir)
-  let starterRemoved = 0; // 26.12.14: quantos a pessoa excluiu do app nesta prateleira (para "Restaurar")
+  let starter = []; // mídia que vem com o app e ainda não foi instalada (como os efeitos do Descobrir)
+  let starterRemoved = 0; // quantos a pessoa excluiu do app nesta prateleira (para "Restaurar")
+  let starterKey = '';
   const installing = new Set();
   const el = h('div');
-  const loadStarter = () => window.api.library.starter(scope).then(s => { starter = s?.items || []; starterRemoved = s?.removed || 0; render(); }).catch(() => {});
+  const loadStarter = () => window.api.library.starter(scope).then(s => {
+    const key = JSON.stringify(s);
+    if (key === starterKey) return; // igual ao que já está na tela
+    starterKey = key;
+    starter = s?.items || []; starterRemoved = s?.removed || 0;
+    render();
+  }).catch(() => {});
   const show = r => { lib = r; render(); onChange?.(lib); loadStarter(); };
   const add = async () => { const r = await window.api.library.import(scope); importToast(r); show(r); };
   const refresh = async () => show(await window.api.library.list(scope));
@@ -151,19 +158,15 @@ export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, 
 
   function render() {
     if (disposed || !lib) return;
-    const filters = FILTERS;
-    // v2.12: o número ao lado de Animadas/Imagens conta tudo o que o app tem — os instalados e os que vêm com o app e
+    // o número ao lado de Animadas/Imagens conta tudo o que o app tem — os instalados e os que vêm com o app e
     // ainda estão para instalar (a lista "para instalar" já não traz os instalados, então não conta duas vezes)
-    const counts = Object.fromEntries(filters.map(f => [f, lib.items.filter(i => inFilter(i, f)).length + starter.filter(i => inFilter(i, f)).length]));
+    const counts = Object.fromEntries(FILTERS.map(f => [f, lib.items.filter(i => inFilter(i, f)).length + starter.filter(i => inFilter(i, f)).length]));
     // sem escolha da pessoa ainda: abre em Imagens se só houver imagens (na biblioteca ou para instalar)
-    if (!picked) {
-      const has = f => counts[f] || starter.some(i => inFilter(i, f));
-      filter = !has('animated') && has('image') ? 'image' : 'animated';
-    }
+    if (!picked) filter = !counts.animated && counts.image ? 'image' : 'animated';
     const grid = h('div', { class: 'lib-grid' });
     el.replaceChildren(h('div', { class: 'toolbar compact', style: { alignItems: 'center' } },
       h('h3', { style: { margin: 0 } }, t('library.title')),
-      h('div', { class: 'tabs' }, filters.map(f => h('button', { class: `tab ${filter === f ? 'active' : ''}`, 'aria-pressed': String(filter === f),
+      h('div', { class: 'tabs' }, FILTERS.map(f => h('button', { class: `tab ${filter === f ? 'active' : ''}`, 'aria-pressed': String(filter === f),
         onclick: () => { filter = f; picked = true; render(); } }, t(`library.filter.${f}`), h('span', { class: 'n' }, counts[f])))),
       searchBox(q, t('library.search'), v => { q = v; drawGrid(); }),
       h('span', { class: 'grow' }),
@@ -174,11 +177,10 @@ export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, 
           toast(t('library.restored', { n })); loadStarter();
         } } : null], { cls: 'btn icon ghost', alignRight: true })), grid);
 
-    // mídia que vem com o app: fica fora da biblioteca até a pessoa pedir (não ocupa espaço à toa). v2.10: os cartões
+    // mídia que vem com o app: fica fora da biblioteca até a pessoa pedir (não ocupa espaço à toa). Os cartões
     // "Instalar" vão na mesma grade, depois dos instalados, sem a separação "Instalados / Para instalar".
     function starterCards() {
-      const ql = q.trim().toLowerCase();
-      const list = starter.filter(i => inFilter(i, filter) && (!ql || i.name.toLowerCase().includes(ql)));
+      const list = starter.filter(i => inFilter(i, filter) && matches(i.name, q));
       return list.map(item => {
           const busy = installing.has(item.key);
           const install = async () => {
@@ -191,7 +193,7 @@ export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, 
               show(r);
             } catch (e) { installing.delete(item.key); toast(t('discover.installFailed'), 'err'); drawGrid(); }
           };
-          // 26.12.14 ⋯: instalar ou excluir do app (a mídia some de "Para instalar" e o arquivo que veio com o app é apagado)
+          // ⋯: instalar ou excluir do app (a mídia some de "Para instalar" e o arquivo que veio com o app é apagado)
           const removeIt = async () => {
             if (!await confirmDialog(t('library.starterRemove'), t('library.starterRemoveText', { name: item.name }), t('common.delete'), true)) return;
             if (await window.api.library.removeStarter(item.key, scope)) { toast(t('library.starterRemoved', { name: item.name })); loadStarter(); }
@@ -202,7 +204,7 @@ export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, 
               { label: t('library.starterRemove'), disabled: busy, action: removeIt }], { cls: 'star more' })));
           if (item.thumb) Object.assign(thumb.style, { backgroundImage: `url("${item.thumb}")`, backgroundSize: 'cover', backgroundPosition: 'center' });
           if (item.kind === 'video') thumb.append(h('span', { class: 'lib-kind', 'aria-hidden': 'true' }, ico('play', 'fill')));
-          // v2.11: clicar no cartão só mostra as informações; instalar é só pelo botão Instalar (ou o Instalar do popup)
+          // clicar no cartão só mostra as informações; instalar é só pelo botão Instalar (ou o Instalar do popup)
           const info = async () => { if (await starterInfo(item)) install(); };
           return h('div', { class: 'card lib-card starter not-installed clickable', role: 'button', tabindex: '0', 'aria-label': `${t('library.infoOpen')}: ${item.name}`,
             onclick: info, onkeydown: e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); info(); } } },
@@ -221,10 +223,9 @@ export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, 
         grid.replaceChildren(emptyState(t('library.emptyTitle'), emptyText, h('button', { class: 'btn primary', onclick: add }, ico('plus'), t('common.add'))));
         return;
       }
-      const ql = q.trim().toLowerCase();
       // a biblioteca já vem com os usados por último primeiro; o que está em uso agora fica sempre no topo
       // (inclusive o escolhido antes de a lista guardar quando cada item foi usado)
-      const items = lib.items.filter(i => inFilter(i, filter) && (!ql || i.name.toLowerCase().includes(ql)))
+      const items = lib.items.filter(i => inFilter(i, filter) && matches(i.name, q))
         .map((item, n) => ({ item, n, on: isActive(lib, item) })).sort((a, b) => (b.on - a.on) || (a.n - b.n)).map(x => x.item);
       if (!items.length && !extra.length) { grid.replaceChildren(emptyState(null, t('library.nothingFound'))); return; }
       grid.replaceChildren(...items.map(item => {
@@ -245,7 +246,6 @@ export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, 
     drawGrid();
   }
 
-  const offLib = window.api.library.onChanged(refresh); // entrou mídia que vem com o app
   refresh();
-  return { el, add, refresh, dispose: () => { disposed = true; offLib(); } };
+  return { el, add, refresh, dispose: () => { disposed = true; } };
 }

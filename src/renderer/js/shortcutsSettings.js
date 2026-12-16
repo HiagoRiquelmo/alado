@@ -1,12 +1,12 @@
-// Ajustes → Atalhos de teclado (26.12.14). Desligados por padrão. Quem registra é o principal (globalShortcut =
+// Ajustes → Atalhos de teclado. Desligados por padrão. Quem registra é o principal (globalShortcut =
 // RegisterHotKey do Windows, sem polling); aqui só se escolhe a combinação e se mostra o resultado do registro:
 // "em uso" quando outro programa já tem a combinação.
 import { app, set } from './state.js';
 import { h, switchEl } from './ui.js';
 import { t } from './i18n.js';
 
-const ACTIONS = ['next', 'prev', 'brightUp', 'brightDown', 'allOff'];
 const DEFAULT_KEYS = { next: 'Control+Alt+Right', prev: 'Control+Alt+Left', brightUp: 'Control+Alt+Up', brightDown: 'Control+Alt+Down', allOff: 'Control+Alt+End' };
+const ACTIONS = Object.keys(DEFAULT_KEYS);
 const ARROWS = { Right: '→', Left: '←', Up: '↑', Down: '↓' };
 
 /** Combinação no formato do Electron ("Control+Alt+Right") → texto para a tela ("Ctrl + Alt + →"). */

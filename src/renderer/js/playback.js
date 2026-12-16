@@ -22,7 +22,7 @@ export function paramsFor(fx) {
 }
 
 // ids de efeito contêm "." (ex.: ".html") e o caminho do store usa "." como separador: grava o objeto inteiro
-function saveEffectParams() { set('effectParams', app.store.effectParams, { silent: true }); }
+export function saveEffectParams() { set('effectParams', app.store.effectParams, { silent: true }); }
 
 // Trocas de efeito em sequência rápida (ligar e desligar o Ambiente da Tela, próximo/anterior): a leitura do arquivo
 // é assíncrona, e uma troca antiga que terminasse depois da nova deixava o efeito errado tocando (com a tela de outro).
@@ -57,16 +57,19 @@ function scheduleThumb(fx) {
     const px = await runner.nextFrame();
     if (!px || get('activeEffect') !== fx.id) return;
     const url = await window.api.effects.saveThumb(fx.id, framePng(px));
-    if (url) { fx.thumb = url; fx.thumbV = Date.now(); emit('thumbs'); }
+    if (url) { fx.thumb = url; fx.thumbV = Date.now(); emit('thumbs', fx.id); }
   }, 2500);
 }
 
 export function activeEffect() { return effectById(get('activeEffect')); }
 
+/** Os ajustes podem ser mexidos com outro efeito tocando (aba Ambientação desligada): aí só são gravados. */
+const playing = fx => get('activeEffect') === fx.id;
+
 export function setEffectParam(fx, name, value) {
   const all = app.store.effectParams;
   all[fx.id] = { ...(all[fx.id] || {}), [name]: value };
-  runner.setParam(name, value);
+  if (playing(fx)) runner.setParam(name, value);
   clearTimeout(setEffectParam.t);
   setEffectParam.t = setTimeout(saveEffectParams, 300);
 }
@@ -75,7 +78,7 @@ export function speedFor(fx) { return Number((app.store.effectSpeed || {})[fx.id
 export function setEffectSpeed(fx, pct) {
   const all = app.store.effectSpeed || (app.store.effectSpeed = {});
   if (pct === 100) delete all[fx.id]; else all[fx.id] = pct;
-  runner.setSpeed(pct / 100);
+  if (playing(fx)) runner.setSpeed(pct / 100);
   clearTimeout(setEffectSpeed.t);
   setEffectSpeed.t = setTimeout(() => set('effectSpeed', all, { silent: true }), 300);
 }
@@ -87,7 +90,7 @@ export function resetEffectParams(fx) {
   delete app.store.effectParams[fx.id];
   saveEffectParams();
   if (app.store.effectSpeed?.[fx.id]) setEffectSpeed(fx, 100);
-  for (const p of fx.properties) runner.setParam(p.property, p.default);
+  if (playing(fx)) for (const p of fx.properties) runner.setParam(p.property, p.default);
   emit('effect', fx);
 }
 
@@ -107,7 +110,7 @@ export function applyPreset(fx, name) {
   if (!p) return;
   app.store.effectParams[fx.id] = { ...p };
   saveEffectParams();
-  for (const [k, v] of Object.entries(p)) runner.setParam(k, v);
+  if (playing(fx)) for (const [k, v] of Object.entries(p)) runner.setParam(k, v);
   emit('effect', fx);
 }
 
@@ -145,7 +148,8 @@ export function next() {
 }
 
 export function previous() {
-  const id = history.pop();
+  let id;
+  do id = history.pop(); while (id && !effectById(id)); // os desinstalados saem do histórico
   if (id) applyEffect(id, { fromHistory: true });
   else {
     const q = queue();
@@ -156,30 +160,32 @@ export function previous() {
 
 export function setShuffle(on) { set('timer', { ...app.store.timer, shuffle: !!on }); emit('timer'); }
 
-export function startTimer(intervalSec, playlistId = app.store.timer.playlistId) {
-  set('timer', { ...app.store.timer, intervalSec: Math.max(5, intervalSec | 0), active: true, playlistId: playlistId || null });
-  restartTimer();
+const MIN_INTERVAL = 5, MAX_INTERVAL = 24 * 3600; // segundos
+
+/** Intervalo e fila da troca automática. Ligada, a contagem recomeça com eles. Intervalo inválido: fica o de antes. */
+export function configureTimer(intervalSec, playlistId, active = app.store.timer.active) {
+  const sec = intervalSec > 0 ? Math.min(MAX_INTERVAL, Math.max(MIN_INTERVAL, Math.round(intervalSec))) : app.store.timer.intervalSec;
+  set('timer', { ...app.store.timer, intervalSec: sec, active, playlistId: playlistId || null });
+  if (active) restartTimer(); else clearTimeout(timerHandle);
   emit('timer');
 }
 
-export function stopTimer() {
-  clearTimeout(timerHandle);
-  timerHandle = null;
-  set('timer', { ...app.store.timer, active: false });
-  emit('timer');
-}
+export function startTimer(intervalSec, playlistId = app.store.timer.playlistId) { configureTimer(intervalSec, playlistId, true); }
+export function stopTimer() { configureTimer(app.store.timer.intervalSec, app.store.timer.playlistId, false); }
+
+const intervalMs = () => Math.min(MAX_INTERVAL, app.store.timer.intervalSec) * 1000;
 
 // Troca automática na hora exata (um timer por troca, não uma conferência por segundo): com o app na bandeja ele só
 // acorda quando é hora de trocar. A contagem regressiva na tela é da aba Iluminação.
 function restartTimer() {
   clearTimeout(timerHandle);
-  timerStart = Date.now();
-  timerHandle = setTimeout(() => { next(); restartTimer(); }, app.store.timer.intervalSec * 1000);
+  timerStart = performance.now();
+  timerHandle = setTimeout(() => { next(); restartTimer(); }, intervalMs());
 }
 
 export function timerRemainingMs() {
   if (!app.store.timer.active) return 0;
-  return Math.max(0, app.store.timer.intervalSec * 1000 - (Date.now() - timerStart));
+  return Math.max(0, intervalMs() - (performance.now() - timerStart));
 }
 
 export function playPlaylist(pl) {

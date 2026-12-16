@@ -44,7 +44,7 @@
   "noPlaylistsText": "Uma playlist troca de efeito sozinha no intervalo que você escolher.",
   "createPlaylist": "+ Criar playlist",
   "yourPlaylists": "Suas playlists",
-  "every": "troca a cada {s}s",
+  "every": "troca a cada {time}",
   "shuffled": "aleatório",
   "playingNow": "tocando agora",
   "stop": "Parar",

@@ -83,7 +83,7 @@ async function stream(my) {
     while (my === gen && connected) { connected = await send(jpeg); if (connected) await wait(3000); }
   } else {
     const cache = new Array(src.count); // { jpeg, dur } por quadro
-    let cached = 0;
+    let cached = 0, missing = src.count;
     try {
       for (let i = 0; my === gen && connected; i = (i + 1) % src.count) {
         const t0 = performance.now();
@@ -94,12 +94,15 @@ async function stream(my) {
           f = { dur: Math.max(66, (image.duration || 100000) / 1000), jpeg: null }; // duração em µs → ms, no máximo 15 por segundo
           image.close();
           f.jpeg = await encode(canvas);
-          if (f.jpeg && cached + f.jpeg.byteLength <= CACHE_LIMIT) { cache[i] = f; cached += f.jpeg.byteLength; }
+          if (f.jpeg && cached + f.jpeg.byteLength <= CACHE_LIMIT) {
+            cache[i] = f; cached += f.jpeg.byteLength;
+            if (--missing === 0) { src.dec.close(); src.dec = null; canvas.width = canvas.height = 0; } // tudo pronto: solta o decodificador e o arquivo
+          }
         }
         connected = await send(f.jpeg);
         await wait(Math.max(0, f.dur - (performance.now() - t0)));
       }
-    } finally { src.dec.close(); }
+    } finally { src.dec?.close(); }
   }
   if (my === gen && !connected) restartCoolerStream(); // cooler sumiu: volta a esperar por ele
 }
@@ -112,7 +115,10 @@ export async function setCooler(patch) {
 }
 
 export function startCoolerStream() {
-  on('cooler', restartCoolerStream);
+  // o brilho é da própria tela do cooler: mudá-lo não mexe na imagem que está sendo mandada
+  const imageKey = () => { const { enabled, image, fit, transform } = app.store.cooler || {}; return JSON.stringify([enabled, image, fit, transform]); };
+  let key = imageKey();
+  on('cooler', () => { const k = imageKey(); if (k !== key) { key = k; restartCoolerStream(); } });
   // a imagem em uso foi excluída na biblioteca (com a aba fechada também): para de mandar
   window.api.cooler.onImageCleared(() => { if (app.store.cooler) app.store.cooler.image = null; emit('cooler'); });
   restartCoolerStream();

@@ -1,6 +1,6 @@
 'use strict';
 // Mídia que já vem com o app (build/biblioteca-inicial → resources/biblioteca-inicial, uma pasta por prateleira).
-// 26.12.10: não entra mais sozinha na biblioteca (eram cópias de ~110 MB em %APPDATA%): fica "para instalar", como os
+// Não entra sozinha na biblioteca (seriam cópias de ~110 MB em %APPDATA%): fica "para instalar", como os
 // efeitos do Descobrir. Instalar copia para a biblioteca; excluir da biblioteca devolve o item à lista.
 // Instalado = a biblioteca tem o mesmo conteúdo (contentId, SHA-256) nesta prateleira — vale também para quem já
 // recebeu esses arquivos nas versões que copiavam tudo na primeira abertura.
@@ -15,7 +15,7 @@ const { accepts, scopeOf, kindOf, contentId } = require('./library');
  */
 function createStarterMedia({ dir, thumbDir, store, setConfig, library, nativeImage, deleteFiles }) {
   function names() { try { return JSON.parse(fs.readFileSync(path.join(dir, 'nomes.json'), 'utf8')); } catch { return {}; } }
-  // v2.11: texto curto mostrado no popup de informações (clicar no cartão fora do botão Instalar)
+  // texto curto mostrado no popup de informações (clicar no cartão fora do botão Instalar)
   function descriptions() { try { return JSON.parse(fs.readFileSync(path.join(dir, 'descricoes.json'), 'utf8')); } catch { return {}; } }
   /** Arquivos da prateleira que vêm com o app: [{ key, file, ext, size, mtime }]. */
   function files(scope) {
@@ -68,7 +68,7 @@ function createStarterMedia({ dir, thumbDir, store, setConfig, library, nativeIm
       return { items: out, removed: [...gone].filter(k => k.startsWith(scope + '/')).length };
     },
     /**
-     * 26.12.14 "Excluir do app": a mídia some de "Para instalar". No app instalado o arquivo também é apagado (libera
+     * "Excluir do app": a mídia some de "Para instalar". No app instalado o arquivo também é apagado (libera
      * espaço); a chave fica guardada para uma atualização, que traz o arquivo de volta, não o mostrar de novo.
      */
     remove(key, scope) {
@@ -91,7 +91,7 @@ function createStarterMedia({ dir, thumbDir, store, setConfig, library, nativeIm
     async install(key, scope) {
       const f = find(key, scope);
       if (!f) return { ok: false };
-      const r = await library.add([f.file], scope);
+      const r = await library.add([f.file], scope, { link: true });
       const id = r.added[0] || r.duplicates[0], it = id && library.get(id);
       const nice = names()[key];
       // nome bonito só no item recém-copiado (um arquivo igual que o usuário já tinha mantém o nome dele)

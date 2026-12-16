@@ -1,7 +1,7 @@
 {
   "name": "alado",
   "productName": "Alado",
-  "version": "2.13.0",
+  "version": "2.16.1",
   "description": "Controle de iluminação RGB: efeitos, layouts, dispositivos, biblioteca e explorar.",
   "author": "Alado",
   "main": "src/main/main.js",
@@ -37,7 +37,6 @@
       "effects/**/*",
       "efeitos-extras/**/*",
       "plugins/**/*",
-      "build/icon.png",
       "build/icon.ico",
       "package.json",
       "!scripts/**/*",

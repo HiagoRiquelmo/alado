@@ -97,7 +97,8 @@ function create(ctx) {
         rt.fresh = false;
         const colors = sampleLeds(state.frames[rt.id]?.device, rt.desc.ledPositions);
         if (!colors.length || !sent.changed(rt.id, colors)) continue;
-        if (rt.vendor === 'amd') rt.amd.ctl.set(colors); else writeNvidia(rt, colors);
+        if (rt.vendor === 'amd') rt.amd.ctl.set(colors);
+        else if (!writeNvidia(rt, colors)) sent.forget(rt.id); // não entrou: a mesma cor vai de novo no próximo reenvio
       }
     },
     publish: rt => rt.vendor === 'amd'

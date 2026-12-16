@@ -7,7 +7,7 @@
 // - No 24H2 em diante o WorkerW e os ícones ficam DENTRO do Progman: a nossa janela vira filha do Progman,
 //   logo abaixo dos ícones e acima do WorkerW (que desenha o papel de parede normal).
 const koffi = require('koffi');
-// tipos de callback e o gancho de eventos ficam no módulo comum (o principal usa o mesmo, 26.12.14)
+// tipos de callback e o gancho de eventos ficam no módulo comum (o principal usa o mesmo)
 const { EnumProc, onForegroundChange } = require('../common/winEvents');
 
 const user32 = koffi.load('user32.dll');
@@ -94,7 +94,7 @@ function clientBox(h) {
  */
 function place(win, rect, host, { hidden = false } = {}) {
   const h = hwndOf(win);
-  // hidden (26.12.12): a janela fica logo ABAIXO do papel de parede do Windows (WorkerW), já do tamanho certo e
+  // hidden: a janela fica logo ABAIXO do papel de parede do Windows (WorkerW), já do tamanho certo e
   // tocando (a oclusão nativa está desligada no processo), até a página ter o primeiro quadro pintado. Assim o vídeo
   // aparece pronto, sem a tela preta (ou o fundo do Windows) piscando no meio. Sem WorkerW separado (Windows antigo)
   // não há onde esconder: entra direto.
@@ -124,6 +124,8 @@ const DESKTOP_CLASSES = new Set(['Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_S
  *   que há um app em tela cheia/Direct3D exclusivo);
  * - 'covered': também uma janela maximizada (no Windows 11 ela passa ~8 px das bordas — antes isso era confundido
  *   com tela cheia, e o papel de parede sumia atrás do navegador maximizado).
+ * - 'window': só a própria janela da frente cobrindo o monitor, sem confiar no aviso de "tela cheia" do Windows, que
+ *   pode ser de um programa em outro monitor.
  * A área de trabalho, a barra de tarefas e as janelas deste processo nunca contam.
  */
 function coveredMonitors(monitors, mode = 'fullscreen') {
@@ -142,7 +144,7 @@ function coveredMonitors(monitors, mode = 'fullscreen') {
   monitors.forEach((m, i) => {
     const spans = r[0] <= m.x && r[1] <= m.y && r[2] >= m.x + m.width && r[3] >= m.y + m.height;
     const fullscreen = spans && (!framed || osFullscreen) && !IsZoomed(h);
-    if (fullscreen || (i === home && osFullscreen) || (mode === 'covered' && i === home && IsZoomed(h))) covered.add(i);
+    if (fullscreen || (mode !== 'window' && i === home && osFullscreen) || (mode === 'covered' && i === home && IsZoomed(h))) covered.add(i);
   });
   return covered;
 }

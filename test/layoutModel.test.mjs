@@ -10,8 +10,6 @@ function freshStore() {
 }
 const item = (over = {}) => ({ key: 'k', w: 4, h: 2, leds: [[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1], [2, 1], [3, 1]], ...over });
 
-test('componentKey', () => { assert.equal(L.componentKey('dev', 2, 'id'), 'dev::ch::2::id'); });
-
 test('itemTransform: cria com padrões, respeita posição e escala do plugin e grava', () => {
   freshStore();
   const t = L.itemTransform(item({ defaultPosition: [10, 20], defaultScale: 5 }));
@@ -98,7 +96,6 @@ test('layouts: sujo, salvar, salvar como, carregar, novo, excluir o último', ()
 
 test('brilho geral: teto de 125%, arrastar só na memória, soltar grava', () => {
   freshStore();
-  assert.equal(L.MAX_BRIGHTNESS, 125);
   L.setGlobalBrightness(120);
   assert.equal(L.globalBrightness(), 120);
   assert.equal(writes.length, 0);

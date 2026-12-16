@@ -26,10 +26,8 @@ function createWallpaperHost({ store, library, videoFit, screen, dataDir, t, lan
     if (pick.pending) {
       // logo depois de ligar o PC a cópia espera um pouco: o Windows ainda está abrindo os outros programas
       const delay = require('os').uptime() < 300 ? 30000 : 0;
-      setTimeout(() => videoFit.make(pick.pending).then(copy => {
-        const cur = store.get('wallpaper');
-        if (copy && wallpaperProc && cur.file === w.file && cur.fit === w.fit) startWallpaper();
-      }), delay);
+      const wanted = () => { const cur = store.get('wallpaper'); return !!wallpaperProc && cur.file === w.file && cur.fit === w.fit; };
+      setTimeout(() => videoFit.make(pick.pending, wanted).then(copy => { if (copy && wanted() && wallpaperProc.file !== copy) startWallpaper(); }), delay);
     }
     return pick.file;
   }
@@ -52,16 +50,20 @@ function createWallpaperHost({ store, library, videoFit, screen, dataDir, t, lan
     try { fs.writeFileSync(WALLPAPER_TRANSFORM, JSON.stringify(cleanTransform(tr))); } catch (e) { console.error('Papel de parede (ajuste):', e.message); }
   }
 
+  /** Começa (ou recomeça) com o que está nos ajustes. Nunca lança: a falha vai para a aba. */
   function startWallpaper() {
+    try { launch(); }
+    catch (e) { console.error('Papel de parede:', e); wallpaperStatus({ running: !!wallpaperProc, error: e.message }); }
+  }
+  function launch() {
     const w = store.get('wallpaper');
-    // 26.12.12: troca sem piscar — o anterior continua tocando até o novo avisar que já está na tela ("pronto")
+    // troca sem piscar — o anterior continua tocando até o novo avisar que já está na tela ("pronto")
     const prev = wallpaperProc;
     if (!w.enabled || !w.file || !fs.existsSync(w.file)) {
       stopWallpaper();
       if (!w.enabled || !w.file) return wallpaperStatus({ running: false, error: null });
       return wallpaperStatus({ running: false, error: t('main.fileGone') });
     }
-    wallpaperProc = null;
     // o processo do papel de parede sai quando este arquivo some (ou quando este processo morre); sobras de
     // execuções antigas saem, menos a do que ainda está tocando
     for (const f of fs.readdirSync(dataDir)) if (/^papel-de-parede-\d+\.run$/.test(f) && !(prev && path.join(dataDir, f) === prev.runFile)) fs.rmSync(path.join(dataDir, f), { force: true });
@@ -84,6 +86,7 @@ function createWallpaperHost({ store, library, videoFit, screen, dataDir, t, lan
       if (m) error = m[1];
       if (/^pronto/m.test(s)) { clearTimeout(retireTimer); retire('handoff'); }
     });
+    p.on('error', e => { error = e.message; p.emit('exit', 1); }); // nem chegou a abrir: não haveria 'exit'
     p.on('exit', code => {
       clearTimeout(retireTimer); retire('stop');
       if (wallpaperProc === p) { wallpaperProc = null; wallpaperStatus({ running: false, error: code ? (error || t('main.wallpaperStopped')) : null }); }
@@ -115,16 +118,16 @@ function createWallpaperHost({ store, library, videoFit, screen, dataDir, t, lan
     });
   }
 
-  // ---- memória (26.12.13): quanto o papel de parede gasta, medido só enquanto a aba Papel de Parede está aberta.
+  // ---- memória: quanto o papel de parede gasta, medido só enquanto a aba Papel de Parede está aberta.
   // O papel de parede é outro app Electron (processo próprio + GPU + renderer), então app.getAppMetrics() não o vê:
   // soma-se a árvore de processos de wallpaperProc pela API do Windows (winsys.processTreeMemory).
   let memoryTimer = null;
   function wallpaperMemory() {
     const p = wallpaperProc, w = store.get('wallpaper');
-    const m = p && p.pid ? processTreeMemory(p.pid) : null;
+    const bytes = p && p.pid ? processTreeMemory(p.pid) : null;
     const video = !!w.file && kindOf(path.extname(w.file).toLowerCase()) === 'video';
     return {
-      running: !!p, mb: m ? Math.round(m.bytes / 1048576) : null, video, pauseFullscreen: !!w.pauseFullscreen,
+      running: !!p, mb: bytes === null ? null : Math.round(bytes / 1048576), video, pauseFullscreen: !!w.pauseFullscreen,
       copy: video && p ? videoFit.state(library.byPath(w.file), w.file, screen.getAllDisplays(), w.fit, zoomOf(w), p.file) : null
     };
   }

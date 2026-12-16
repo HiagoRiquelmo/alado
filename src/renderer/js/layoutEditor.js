@@ -27,7 +27,10 @@ export function createLayoutEditor(svgEl, { onSelect } = {}) {
     return [(e.clientX - r.left) / r.width * CANVAS_W, (e.clientY - r.top) / r.height * CANVAS_H];
   };
   const snapshot = () => JSON.stringify(working().items);
-  const pushUndo = (snap = snapshot()) => { undo.push(snap); if (undo.length > 100) undo.shift(); redo = []; };
+  // o histórico é de um layout só: trocado, criado ou descartado, o que foi feito no outro não volta neste
+  let historyOf = working();
+  const sameLayout = () => { if (working() !== historyOf) { historyOf = working(); undo = []; redo = []; } };
+  const pushUndo = (snap = snapshot()) => { sameLayout(); undo.push(snap); if (undo.length > 100) undo.shift(); redo = []; };
   const commit = () => { persistWorking(); emit('layoutchange'); };
   const items = () => currentItems().filter(i => !itemTransform(i).hidden);
   const byKey = k => currentItems().find(i => i.key === k);
@@ -110,7 +113,8 @@ export function createLayoutEditor(svgEl, { onSelect } = {}) {
     for (const r of ledRefs) {
       const c = app.liveColors.get(r.key);
       if (!c) continue;
-      r.el.setAttribute('fill', `rgb(${c[r.i * 3]},${c[r.i * 3 + 1]},${c[r.i * 3 + 2]})`);
+      const rgb = c[r.i * 3] << 16 | c[r.i * 3 + 1] << 8 | c[r.i * 3 + 2];
+      if (rgb !== r.rgb) { r.rgb = rgb; r.el.setAttribute('fill', '#' + rgb.toString(16).padStart(6, '0')); }
     }
   }
   const ledTimer = setInterval(paintLeds, 80);
@@ -154,7 +158,7 @@ export function createLayoutEditor(svgEl, { onSelect } = {}) {
         const s = new Set(selected); s.has(key) ? s.delete(key) : s.add(key);
         setSelection([...s]);
       } else if (!selected.has(key)) setSelection([key]);
-      drag = { mode: 'move', before: snapshot(), p0: p, starts: [...selected].map(k => ({ k, x: itemTransform(byKey(k)).x, y: itemTransform(byKey(k)).y })).filter(s => byKey(s.k)) };
+      drag = { mode: 'move', before: snapshot(), p0: p, starts: [...selected].filter(byKey).map(k => { const { x, y } = itemTransform(byKey(k)); return { k, x, y }; }) };
       return;
     }
     if (!e.ctrlKey && !e.shiftKey) setSelection([]);
@@ -264,9 +268,10 @@ export function createLayoutEditor(svgEl, { onSelect } = {}) {
     contextMenu(e.clientX, e.clientY, menuItems());
   }, { signal: off.signal });
 
-  function mutate(fn) {
+  /** again: repetição de tecla segurada — entra no mesmo "desfazer" do primeiro toque. */
+  function mutate(fn, { again = false } = {}) {
     if (!selected.size) return;
-    pushUndo();
+    if (!again) pushUndo();
     for (const k of selected) { const it = byKey(k); if (it) fn(itemTransform(it), it); }
     commit();
     render();
@@ -281,9 +286,10 @@ export function createLayoutEditor(svgEl, { onSelect } = {}) {
   function align(axis) {
     const sel = [...selected].map(byKey).filter(Boolean);
     if (sel.length < 2) return;
+    const k = axis === 'h' ? 1 : 0, pos = axis === 'h' ? 'y' : 'x';
     const ref = itemTransform(sel[0]);
-    const refC = axis === 'h' ? ref.y + sel[0].h * ref.scale / 2 : ref.x + sel[0].w * ref.scale / 2;
-    mutate((t, it) => { if (axis === 'h') t.y = +(refC - it.h * t.scale / 2).toFixed(2); else t.x = +(refC - it.w * t.scale / 2).toFixed(2); });
+    const refC = ref[pos] + localCenter(sel[0], ref)[k];
+    mutate((t, it) => { t[pos] = +(refC - localCenter(it, t)[k]).toFixed(2); });
   }
   function zOrder(top) {
     const all = currentItems().map(i => itemTransform(i).z || 0);
@@ -311,8 +317,8 @@ export function createLayoutEditor(svgEl, { onSelect } = {}) {
     });
     toast(tr('layout.pasted'));
   }
-  function nudge(dx, dy) { mutate((t, it) => { t.x = +(t.x + dx).toFixed(2); t.y = +(t.y + dy).toFixed(2); keepVisible(it, t); }); }
-  function rotateBy(d) { mutate(t => { t.rotation = (((t.rotation || 0) + d) % 360 + 360) % 360; }); }
+  function nudge(dx, dy, opts) { mutate((t, it) => { t.x = +(t.x + dx).toFixed(2); t.y = +(t.y + dy).toFixed(2); keepVisible(it, t); }, opts); }
+  function rotateBy(d, opts) { mutate(t => { t.rotation = (((t.rotation || 0) + d) % 360 + 360) % 360; }, opts); }
 
   function menuItems() {
     const multi = selected.size > 1;
@@ -337,6 +343,8 @@ export function createLayoutEditor(svgEl, { onSelect } = {}) {
 
   function onKey(e) {
     if (/input|select|textarea/i.test(document.activeElement?.tagName)) return;
+    if (e.defaultPrevented || document.querySelector('.modal-back, .ctxmenu')) return; // a tecla é do menu ou do diálogo
+    const again = { again: e.repeat };
     const k = e.key.toLowerCase();
     if (e.ctrlKey && k === 'z' && !e.shiftKey) { doUndo(); e.preventDefault(); }
     else if (e.ctrlKey && (k === 'y' || (k === 'z' && e.shiftKey))) { doRedo(); e.preventDefault(); }
@@ -351,15 +359,15 @@ export function createLayoutEditor(svgEl, { onSelect } = {}) {
     else if (k === 'r' && shapeKey && !e.ctrlKey) { setTool(tool === 'ruler' ? 'snake' : 'ruler'); emit('layoutchange'); }
     else if (k.startsWith('arrow') && selected.size) {
       const s = e.shiftKey ? 10 : 1;
-      nudge(k === 'arrowleft' ? -s : k === 'arrowright' ? s : 0, k === 'arrowup' ? -s : k === 'arrowdown' ? s : 0);
+      nudge(k === 'arrowleft' ? -s : k === 'arrowright' ? s : 0, k === 'arrowup' ? -s : k === 'arrowdown' ? s : 0, again);
       e.preventDefault();
-    } else if (k === 'q' && selected.size) rotateBy(-15);
-    else if (k === 'e' && selected.size) rotateBy(15);
+    } else if (k === 'q' && selected.size) rotateBy(-15, again);
+    else if (k === 'e' && selected.size) rotateBy(15, again);
   }
   document.addEventListener('keydown', onKey, { signal: off.signal });
 
-  function doUndo() { if (!undo.length) return; redo.push(snapshot()); working().items = JSON.parse(undo.pop()); commit(); render(); }
-  function doRedo() { if (!redo.length) return; undo.push(snapshot()); working().items = JSON.parse(redo.pop()); commit(); render(); }
+  function doUndo() { sameLayout(); if (!undo.length) return; redo.push(snapshot()); working().items = JSON.parse(undo.pop()); commit(); render(); }
+  function doRedo() { sameLayout(); if (!redo.length) return; undo.push(snapshot()); working().items = JSON.parse(redo.pop()); commit(); render(); }
 
   /** LED da fita mais perto do ponto (canvas), com a distância em px do canvas. */
   function nearestLed(item, t, p) {
@@ -461,7 +469,8 @@ export function createLayoutEditor(svgEl, { onSelect } = {}) {
   render();
   return {
     render, setSelection, mutate, center, reset, align, undo: doUndo, redo: doRedo, shape, straighten, shaping: () => shapeKey,
-    tool: () => tool, setTool,
+    tool: () => tool, setTool, keepVisible,
+    record: () => pushUndo(), // antes de uma mudança feita fora do editor: entra no "desfazer"
     dispose() { clearInterval(ledTimer); off.abort(); }
   };
 }

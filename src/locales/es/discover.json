@@ -2,7 +2,6 @@
   "installFailed": "Error al instalar",
   "updated": "{name} actualizado",
   "installed": "{name} instalado",
-  "byVersion": "por {publisher} · v{version}",
   "previewNote": "Vista previa: el efecto se ejecuta aislado y no cambia tus dispositivos.",
   "installApply": "Instalar y aplicar",
   "preview": "Vista previa",

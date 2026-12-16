@@ -4,14 +4,15 @@
 // EffectRunner troca um pelo outro sem o resto do app perceber. A imagem capturada nunca sai deste processo.
 // Os parâmetros (e seus padrões) vêm do <meta> de effects/Basicos/Ambiente da Tela.html.
 //
-// Caminho de um quadro (v2.7): a única captura é a nativa (src/capture/dxgiCapture.js, DXGI Desktop
+// Caminho de um quadro: a única captura é a nativa (src/capture/dxgiCapture.js, DXGI Desktop
 // Duplication). A placa de vídeo reduz a tela a uma miniatura de ~120×68 e só ela chega aqui; daqui sai só uma cor
 // por LED. A prévia da aba Ambientação (ledPreview.js) desenha a mesma miniatura como uma grade de pontos.
 import { CANVAS_W as W, CANVAS_H as H } from './canvas.js';
-import { SoundReact, moodColor } from './soundReact.js';
+import { sameBytes } from '../../common/frames.mjs';
+import { MusicEngine } from './music/engine.js';
 import { t } from './i18n.js';
 
-// "Detalhe" (barra de 1 a 100, v2.8): tamanho da miniatura em que a tela é reduzida — cada pixel dela é a média de
+// "Detalhe" (barra de 1 a 100): tamanho da miniatura em que a tela é reduzida — cada pixel dela é a média de
 // uma região, e ampliar de volta com suavização espalha essa média sob os LEDs. 1 = uma cor só (1×1); 100 = 96×60.
 // A curva deixa os pontos antigos no mesmo lugar: Baixo (16×10) ≈ 25, Médio (40×25) = 50, Alto (96×60) = 100.
 const OLD_DETAIL = { 'Uma cor só': 1, 'Baixo': 25, 'Médio': 50, 'Alto': 100 }; // i18n-dado: valores da lista antiga
@@ -26,7 +27,7 @@ function detailSize(v) {
   const sw = Math.max(1, Math.round(1 + 95 * Math.pow(k, 1.3)));
   return [sw, Math.max(1, Math.round(sw * 10 / 16))];
 }
-// suavização entre quadros: deixou de ser ajuste (v2.8) e ficou fixa no antigo padrão
+// suavização entre quadros: deixou de ser ajuste e ficou fixa no antigo padrão
 const SMOOTHING = 0.35;
 // redução com média de verdade; mudar o tamanho de um canvas zera este ajuste, então vale de novo a cada mudança
 const smooth = c => { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; };
@@ -51,6 +52,10 @@ const RETRY_MS = 3000;
 
 export const screenParamShown = (name, p) => name === 'react' || (isSoundMode(p) ? [...SCREEN_PARAMS.sound, ...SCREEN_PARAMS.calib] : SCREEN_PARAMS.image).includes(name);
 
+// A captura é um processo só: desligar e ligar rápido deixa duas fontes vivas por um instante, e só a última que pediu
+// pode pará-la.
+let captureOwner = null;
+
 export class ScreenFrame {
   constructor(_container, { cfg = {}, onFrame, onSamples, onConsole }) {
     this.fps = cfg.captureFps || 30;
@@ -73,18 +78,22 @@ export class ScreenFrame {
    */
   get musicOnly() { return isSoundMode(this.p); }
 
-  /** Liga/desliga a captura da tela conforme o modo (só imagem ↔ só música). */
+  /** Liga/desliga a captura da tela conforme o modo (só imagem ↔ só música) e a pausa. */
   syncCapture() {
     if (this.dead) return;
-    if (this.musicOnly) { clearTimeout(this.retry); if (this.native) this.dropNative(); }
-    else if (!this.native) this.start();
+    if (this.wantsScreen) { if (!this.capturing) this.start(); return; }
+    clearTimeout(this.retry);
+    if (this.capturing) this.stopCapture();
+    if (this.musicOnly) this.forgetImage();
   }
 
   // Captura nativa DXGI (src/capture/dxgiCapture.js): baixa latência, a placa de vídeo faz a média. É a única:
   // se não subir (área de trabalho bloqueada, UAC, Área de Trabalho Remota), avisa no console e tenta de novo.
   // A partida é assíncrona: se a pessoa trocar para "Som do PC" (ou desligar) no meio dela, a captura que acabou de
   // subir é devolvida na hora — antes ela ficava rodando escondida (CPU e placa de vídeo) até fechar o app.
-  get wantsScreen() { return !this.dead && !this.musicOnly; }
+  // Pausado, só falta captura se ainda não veio nenhum quadro (app aberto já pausado): o último continua valendo para
+  // quem mexer nos ajustes durante a pausa.
+  get wantsScreen() { return !this.dead && !this.musicOnly && (!this.paused || !this.hasFrame); }
   async start() {
     if (this.starting) return; // syncCapture chamado de novo enquanto a partida anterior não terminou
     this.starting = true;
@@ -96,15 +105,18 @@ export class ScreenFrame {
     try {
       // a captura nativa lê cada quadro assim que o Windows o apresenta, até o teto da "Taxa de captura" (o laço
       // daqui, a this.fps, só cobre ajustes mudados com a tela parada e a reação ao som)
+      captureOwner = this;
       const r = await window.api.screen.startNative(captureRate(this.p));
-      if (!this.wantsScreen) { if (r?.ok) window.api.screen.stopNative(); return; }
+      if (!this.wantsScreen) { if (r?.ok) this.releaseCapture(); return; }
       if (r?.ok) {
-        this.native = document.createElement('canvas');
-        this.nativeCtx = this.native.getContext('2d');
+        this.capturing = true;
+        this.native ||= document.createElement('canvas');
+        this.nativeCtx ||= this.native.getContext('2d');
         this.offFrame = window.api.screen.onFrame(f => this.onNativeFrame(f));
         this.offStatus = window.api.screen.onNativeStatus(s => {
-          if (s.ok || this.dead || !this.native) return;
-          this.dropNative();
+          if (s.ok || this.dead || !this.capturing) return;
+          this.stopCapture();
+          this.forgetImage();
           this.on.onConsole?.({ level: 'warn', msg: t('screen.nativeStopped', { error: s.error }) });
           this.retryLater();
         });
@@ -122,41 +134,45 @@ export class ScreenFrame {
 
   /** Quadro novo da captura nativa: processa na hora (menor atraso entre a tela e os LEDs). */
   onNativeFrame(f) {
-    if (this.dead || !this.native) return;
+    if (this.dead || !this.capturing) return;
     if (this.native.width !== f.w || this.native.height !== f.h) { this.native.width = f.w; this.native.height = f.h; }
     this.nativeCtx.putImageData(new ImageData(new Uint8ClampedArray(f.data.buffer, f.data.byteOffset, f.w * f.h * 4), f.w, f.h), 0, 0);
     this.hasFrame = true;
-    if (!this.paused && (this.gather || this.full)) { this.dirty = false; this.process(); }
+    if (this.paused) { this.dirty = true; this.syncCapture(); } // abriu já pausado: este quadro basta
+    else if (this.gather || this.full) { this.dirty = false; this.process(); }
   }
 
-  dropNative() { this.offFrame?.(); this.offStatus?.(); this.offFrame = this.offStatus = null; this.native = null; this.hasFrame = false; window.api.screen.stopNative(); }
+  stopCapture() { this.offFrame?.(); this.offStatus?.(); this.offFrame = this.offStatus = null; this.capturing = false; this.releaseCapture(); }
+  releaseCapture() { if (captureOwner === this) { captureOwner = null; window.api.screen.stopNative(); } }
+  forgetImage() { this.native = this.nativeCtx = null; this.hasFrame = false; }
 
   /**
    * Som do PC (modo "Som do PC"): o Chromium só entrega o som do sistema junto de uma captura de tela, então pede uma
    * de 32×18 a 1 quadro/s e descarta a imagem na hora. Não é captura de tela: a tela vem só da captura nativa.
    */
   async audio() {
-    if (this.audioStream) return this.audioStream;
     const id = await window.api.screen.source();
     const s = await navigator.mediaDevices.getUserMedia({ audio: { mandatory: { chromeMediaSource: 'desktop' } },
       video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: 32, maxHeight: 18, maxFrameRate: 1 } } });
     s.getVideoTracks().forEach(t => t.stop());
-    if (this.dead) { s.getTracks().forEach(t => t.stop()); return null; }
-    return (this.audioStream = s);
+    return s;
   }
 
   // timer: com a janela minimizada o Chromium seguraria um requestAnimationFrame em ~1 por segundo.
   // Os quadros da tela já chegam prontos (onNativeFrame); o timer só cobre ajuste mudado e a reação ao som.
   loop() {
-    const ms = 1000 / this.fps;
     const step = () => {
       if (this.dead) return;
+      // modo Som: 60 quadros/s para as camadas que se movem (ondas, brilhos, melodia); batidas e trocas de trecho
+      // não esperam o quadro — o motor musical acorda o envio na hora (onWake)
+      const ms = 1000 / (this.musicOnly ? 60 : this.fps);
       const t0 = performance.now();
       const music = this.musicOnly;
       const ready = music || this.hasFrame;
-      // com reação ao som a cor precisa mexer mesmo com a tela parada — mas sem repetir um quadro recém-processado
-      const due = this.dirty || (this.sound && !this.paused && t0 - (this.lastProcess || 0) > ms * 0.8);
-      if (ready && due && (this.gather || this.full)) { this.dirty = false; this.process(); }
+      // com a tela parada não chega quadro novo, mas a cor ainda precisa mexer: reação ao som, e o fim de uma transição
+      // suavizada — sem repetir um quadro recém-processado
+      const due = this.dirty || ((this.sound || this.settling) && !this.paused && t0 - (this.lastProcess || 0) > ms * 0.8);
+      if (ready && due && (this.gather || this.full)) { this.dirty = false; this.process(true); }
       // ninguém lendo a imagem (sem dispositivos, ou só o mixer na tela): o clima da música segue atualizando
       else if (this.sound && !this.paused && !(this.gather || this.full)) this.sound.state(this.p);
       this.timer = setTimeout(step, Math.max(1, ms - (performance.now() - t0)));
@@ -166,15 +182,32 @@ export class ScreenFrame {
 
   /** Liga a análise do som só enquanto um modo de reação estiver escolhido. */
   async syncSound() {
-    const want = this.musicOnly;
-    if (want && !this.sound) {
-      const s = await this.audio().catch(() => null);
-      if (!s?.getAudioTracks().length || this.sound || this.dead || !this.musicOnly) return;
-      this.audioCtx = new AudioContext();
-      this.sound = new SoundReact(this.audioCtx, this.audioCtx.createMediaStreamSource(s));
-    } else if (!want && this.sound) this.stopSound();
+    clearTimeout(this.soundRetry);
+    if (this.dead || this.soundStarting) return; // um pedido por vez: o que está em andamento confere o modo no fim
+    if (!this.musicOnly) { if (this.sound) this.stopSound(); return; }
+    if (this.sound) return;
+    this.soundStarting = true;
+    const s = await this.audio().catch(e => { console.warn('Som do PC:', e?.message || e); return null; });
+    this.soundStarting = false;
+    if (s && (this.dead || !this.musicOnly)) { s.getTracks().forEach(t => t.stop()); return; }
+    // sem som (Windows ainda abrindo, saída de áudio trocada): tenta de novo, como a captura da tela
+    if (!s?.getAudioTracks().length) { if (!this.dead && this.musicOnly) this.soundRetry = setTimeout(() => this.syncSound(), RETRY_MS); return; }
+    s.getAudioTracks()[0].onended = () => { if (this.audioStream === s) { this.stopSound(); this.soundRetry = setTimeout(() => this.syncSound(), RETRY_MS); } };
+    this.audioStream = s;
+    this.audioCtx = new AudioContext();
+    if (this.paused) this.audioCtx.suspend();
+    this.sound = new MusicEngine(this.audioCtx, this.audioCtx.createMediaStreamSource(s));
+    this.sound.onWake(() => {
+      if (this.dead || this.paused || !this.musicOnly || !(this.gather || this.full)) return;
+      if (performance.now() - (this.lastProcess || 0) < 4) return;
+      this.process();
+    });
   }
-  stopSound() { this.sound?.destroy(); this.sound = null; this.audioCtx?.close(); this.audioCtx = null; }
+  stopSound() {
+    this.sound?.destroy(); this.sound = null;
+    this.audioCtx?.close(); this.audioCtx = null;
+    this.audioStream?.getTracks().forEach(t => t.stop()); this.audioStream = null;
+  }
 
   /** Para a tela do Ambiente da Tela: se há som capturado e o clima que o detector está ouvindo. */
   get reactInfo() {
@@ -182,7 +215,8 @@ export class ScreenFrame {
     return { audio: !!s?.getAudioTracks().length, ...(this.sound?.info || {}) };
   }
 
-  process() {
+  /** still: a tela está parada (nenhum quadro novo); a cor final vai exata, sem a folga de SEND_DELTA. */
+  process(still = false) {
     this.lastProcess = performance.now();
     if (this.musicOnly) { this.processMusic(); return; }
     if (!this.native) return;
@@ -192,12 +226,13 @@ export class ScreenFrame {
     // leem direto dela (poucos KB); a prévia, com alguém olhando (full), desenha a mesma miniatura em pontos.
     this.smallCtx.drawImage(this.native, 0, 0, sw, sh);
     this.viewV++;
-    if (this.gather) this.sendSamples(this.smallCtx.getImageData(0, 0, sw, sh).data, sw, sh);
+    if (this.gather) this.sendSamples(this.smallCtx.getImageData(0, 0, sw, sh).data, sw, sh, still);
   }
 
   /**
-   * "Som do PC": cada LED recebe a cor da paleta do clima na posição horizontal dele, vezes o "Brilho" da pessoa e
-   * a presença da música (sem música, os LEDs apagam devagar). A tela não entra.
+   * "Som do PC": cada LED recebe a cor do motor musical (music/expression.js) na posição horizontal dele, vezes o
+   * "Brilho" da pessoa e a presença da música (sem música, os LEDs apagam devagar). A tela não entra.
+   * Vai como quadro de tempo real: o limite de ~33 envios/s dos efeitos descartaria justamente o quadro da batida.
    */
   processMusic() {
     const re = this.sound && !this.paused ? this.sound.state(this.p) : null;
@@ -207,7 +242,7 @@ export class ScreenFrame {
       const { v, idx } = this.gather, xs = this.ledX(), out = new Uint8Array(idx.length * 3);
       for (let i = 0, o = 0; i < idx.length; i++, o += 3) {
         if (idx[i] < 0 || !k) continue; // LED fora do layout (ou sem música): apagado
-        moodColor(re, xs[i], m);
+        re.render(xs[i], m);
         for (let c = 0; c < 3; c++) out[o + c] = Math.round(Math.min(255, m[c] * k));
       }
       this.send(v, out);
@@ -216,7 +251,7 @@ export class ScreenFrame {
       // prévia: a mesma paleta de ponta a ponta (uma coluna por x, repetida nas linhas)
       const img = this.musicImg || (this.musicImg = new ImageData(W, H)), d = img.data, row = W * 4;
       for (let x = 0; x < W; x++) {
-        if (k) moodColor(re, x / W, m); else m[0] = m[1] = m[2] = 0;
+        if (k) re.render(x / W, m); else m[0] = m[1] = m[2] = 0;
         const i = x * 4; d[i] = m[0] * k; d[i + 1] = m[1] * k; d[i + 2] = m[2] * k; d[i + 3] = 255;
       }
       for (let y = 1; y < H; y++) d.copyWithin(y * row, 0, row);
@@ -234,15 +269,14 @@ export class ScreenFrame {
   }
 
   /**
-   * Manda as cores aos LEDs só se mudaram. realtime: quadro de tela (vai na hora, sem o limite de ritmo dos efeitos);
-   * nele, mudanças de até SEND_DELTA por canal não contam. O modo Som segue comparando exato.
-   * this.lastSent é também o que a prévia da Ambientação desenha (uma cor por ponto de amostragem).
+   * Manda as cores aos LEDs só se mudaram de forma visível (mais que SEND_DELTA em algum canal). Vão como quadro de
+   * tempo real: na hora, sem o limite de ritmo dos efeitos.
    */
-  send(v, out, realtime = false) {
-    const ls = this.lastSent, tol = realtime ? SEND_DELTA : 0;
-    if (ls && ls.v === v && ls.d.length === out.length && ls.d.every((x, i) => Math.abs(x - out[i]) <= tol)) return;
+  send(v, out, delta = SEND_DELTA) {
+    const ls = this.lastSent;
+    if (ls && ls.v === v && sameBytes(ls.d, out, delta)) return;
     this.lastSent = { v, d: out };
-    this.on.onSamples?.(v, out, realtime);
+    this.on.onSamples?.(v, out, true);
   }
 
   /** Para cada LED: os 4 pixels vizinhos da miniatura e o peso de cada um (mistura suave entre regiões). */
@@ -269,7 +303,7 @@ export class ScreenFrame {
     for (let c = 0; c < 3; c++) dst[di + c] = Math.min(255, Math.max(0, (l + (src[si + c] - l) * s) * b));
   }
 
-  sendSamples(small, sw, sh) {
+  sendSamples(small, sw, sh, still) {
     const { v, idx } = this.gather;
     const t = this.taps(sw, sh), mix = [0, 0, 0], cur = new Float32Array(idx.length * 3);
     for (let i = 0, o = 0; i < idx.length; i++, o += 3) {
@@ -280,28 +314,40 @@ export class ScreenFrame {
     }
     // suavização: acender é quase imediato (o clarão aparece na hora), apagar é gradual
     const k = SMOOTHING, st = this.state?.v === v ? this.state.d : null;
-    if (k > 0 && st) for (let i = 0; i < cur.length; i++) cur[i] = st[i] + (cur[i] - st[i]) * (cur[i] > st[i] ? 1 - k * 0.3 : 1 - k * 0.92);
+    let moving = false;
+    if (st) for (let i = 0; i < cur.length; i++) {
+      const d = cur[i] - st[i];
+      if (Math.abs(d) < 0.5) continue; // chegou
+      cur[i] = st[i] + d * (d > 0 ? 1 - k * 0.3 : 1 - k * 0.92);
+      moving = true;
+    }
     this.state = { v, d: cur };
     const out = new Uint8Array(cur.length);
     for (let i = 0; i < cur.length; i++) out[i] = Math.round(cur[i]); // LED fora do layout: fica 0 (apagado)
-    this.send(v, out, true);
+    this.send(v, out, still && !moving ? 0 : SEND_DELTA);
+    this.settling = moving || (!!this.lastSent && !sameBytes(this.lastSent.d, out, 0)); // (o envio pode ter trocado a tabela de LEDs)
   }
 
   setParam(name, value) {
     this.p[name] = value; this.dirty = true;
     if (name === 'react') { this.syncSound(); this.syncCapture(); }
     // captura já rodando: o processo de captura aceita o teto novo num 'start' repetido, sem reiniciar
-    if (name === 'captureRate' && this.native) window.api.screen.startNative(captureRate(this.p));
+    if (name === 'captureRate' && this.capturing) window.api.screen.startNative(captureRate(this.p));
   }
   setSpeed() {}
-  setPaused(paused) { this.paused = !!paused; this.dirty = true; }
+  setPaused(paused) {
+    this.paused = !!paused; this.dirty = true;
+    this.syncCapture();
+    // o motor musical fica como está (não precisa reaprender a música): só o áudio para de ser analisado
+    if (this.paused) this.audioCtx?.suspend(); else this.audioCtx?.resume();
+  }
   // full = alguém olhando: no modo Tela mantém a miniatura da prévia em dia (sem dispositivos ela não seria feita);
   // no modo Som, a paleta inteira (processMusic)
   setFull(on) { this.full = !!on; this.dirty = true; }
   setGather(gather) { this.gather = gather; this.state = null; this.lastSent = null; this.dirty = true; }
   destroy() {
-    this.dead = true; clearTimeout(this.timer); clearTimeout(this.retry); this.stopSound();
-    if (this.native) this.dropNative();
-    this.audioStream?.getTracks().forEach(t => t.stop()); this.audioStream = null;
+    this.dead = true; clearTimeout(this.timer); clearTimeout(this.retry); clearTimeout(this.soundRetry); this.stopSound();
+    if (this.capturing) this.stopCapture();
+    this.forgetImage();
   }
 }

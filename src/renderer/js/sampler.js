@@ -2,6 +2,7 @@
 import { app, on, deviceSettings } from './state.js';
 import { runner } from './effectRunner.js';
 import { CANVAS_W, CANVAS_H } from './canvas.js';
+import { samePayload } from '../../common/frames.mjs';
 import { buildItems, itemTransform, ledToCanvas, ledIndexToCanvas, hasPath, layoutBrightness, globalBrightness } from './layoutModel.js';
 
 let items = [];
@@ -74,7 +75,7 @@ function syncGatherTable(list) {
 
 /**
  * Onde cada item do layout (dispositivo, sub-dispositivo ou componente de um canal) lê a tela: os pontos dos LEDs
- * dele no canvas (0..CANVAS_W, 0..CANVAS_H). Para os contornos de "Mostrar dispositivos" na Ambientação (v2.8).
+ * dele no canvas (0..CANVAS_W, 0..CANVAS_H). Para os contornos de "Mostrar dispositivos" na Ambientação.
  * Só muda quando a tabela de amostragem muda (layout, dispositivos).
  */
 let regionsSig = null, regionsList = null, regionsItems = null;
@@ -98,22 +99,21 @@ export function deviceRegions() {
   return out;
 }
 
-/** samples: amostras da tabela atual (ou null: ainda nenhuma, envia preto). */
+/** samples: amostras da tabela atual (ou null: ainda nenhuma, envia preto). Chamado logo depois de syncGatherTable. */
 function tick(samples) {
   const now = performance.now();
-  const list = currentItems();
+  const list = tableList;
   const payload = {};
   const gk = globalBrightness() / 100 * layoutBrightness() / 100;
   for (const item of list) {
     const s = deviceSettings(item.deviceId);
-    const t = itemTransform(item);
     const k = gk * (Number(s.brightness ?? 100) / 100);
     const kr = k * (s.tuning?.r ?? 100) / 100, kg = k * (s.tuning?.g ?? 100) / 100, kb = k * (s.tuning?.b ?? 100) / 100;
     const min = (s.tuning?.min ?? 0) * 2.55;
     const paint = s.painting?.[item.key];
     const pulse = pulseValue(item.key, item.deviceId, now);
     const dp = payload[item.deviceId] || (payload[item.deviceId] = { device: null, subs: {}, channels: {} });
-    const { pix, led } = samplingFor(item, t);
+    const { pix, led } = item._sampling;
     const base = item._base;
     const live = new Uint8Array(item.leds.length * 3);
 
@@ -178,23 +178,6 @@ function tick(samples) {
 }
 
 let lastPayload = null, lastSentAt = 0;
-const sameBytes = (a, b) => a === b || (!!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]));
-const sameFrame = (a, b) => a === b || (!!a && !!b && a.w === b.w && a.h === b.h && sameBytes(a.data, b.data));
-function samePayload(a, b) {
-  if (!b) return false;
-  const ids = Object.keys(a);
-  if (ids.length !== Object.keys(b).length) return false;
-  for (const id of ids) {
-    const x = a[id], y = b[id];
-    if (!y || !sameFrame(x.device, y.device)) return false;
-    for (const group of ['subs', 'channels']) {
-      const keys = Object.keys(x[group]);
-      if (keys.length !== Object.keys(y[group]).length) return false;
-      for (const k of keys) if (group === 'subs' ? !sameFrame(x.subs[k], y.subs[k]) : !sameBytes(x.channels[k], y.channels[k])) return false;
-    }
-  }
-  return true;
-}
 
 /** Amostras que valem para a tabela atual; as de uma tabela antiga (layout acabou de mudar) são descartadas. */
 const current = s => (s && s.v === runner.gather?.v ? s.data : null);

@@ -10,9 +10,32 @@ import { t } from './i18n.js';
 import { DEFAULT_TRANSFORM, MIN_S, MAX_S, cleanTransform, transformCss } from '../../common/transform.mjs';
 
 /**
+ * Primeiro quadro de um vídeo num canvas (avisa com 'load' ou 'error', como uma imagem). O vídeo é solto logo depois:
+ * parado na prévia, um 4K segurava ~350 MB na memória.
+ */
+function firstFrame(src) {
+  const canvas = h('canvas', { class: 'te-media' });
+  const video = h('video', { muted: true, preload: 'auto', playsInline: true });
+  const done = type => {
+    video.onloadeddata = video.onerror = null;
+    video.removeAttribute('src'); video.load();
+    canvas.dispatchEvent(new Event(type));
+  };
+  video.onloadeddata = () => {
+    const k = Math.min(1, 1280 / video.videoWidth);
+    canvas.width = Math.round(video.videoWidth * k); canvas.height = Math.round(video.videoHeight * k);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    done('load');
+  };
+  video.onerror = () => done('error');
+  video.src = src;
+  return canvas;
+}
+
+/**
  * opts: { aspect (largura/altura da tela), round (tela redonda do cooler), fit, value, filter,
  *         onCommit(ajuste) — chamado ao soltar o mouse / terminar de mexer (é quando grava),
- *         top — controles extras acima de "Esticar largura" (v2.13: o Brilho da tela do cooler),
+ *         top — controles extras acima de "Esticar largura" (o Brilho da tela do cooler),
  *         onMediaSize(largura, altura) — tamanho real da mídia, quando ela carrega (conversão do antigo ajuste à tela) }
  * Devolve { el, setMedia(url, isVideo), setFit(fit), setValue(ajuste), setFilter(css), setAspect(a) }.
  */
@@ -107,21 +130,20 @@ export function transformEditor({ aspect = 16 / 9, round: roundScreen = false, f
     if (u === url && media) return;
     url = u;
     if (!u) { media = null; clip.replaceChildren(empty); stage.classList.add('empty'); return; }
-    // vídeo parado no primeiro quadro: a prévia não fica tocando (gastaria processador com a aba aberta)
-    media = isVideo ? h('video', { src: u, muted: true, preload: 'auto', playsInline: true, class: 'te-media' })
+    media = isVideo ? firstFrame(u)
       : h('img', { src: u, alt: t('transform.chosenImage'), class: 'te-media', draggable: false });
     media.style.objectFit = curFit;
     if (onMediaSize) {
       const m = media;
-      m.addEventListener(isVideo ? 'loadedmetadata' : 'load', () => {
-        const w = isVideo ? m.videoWidth : m.naturalWidth, hh = isVideo ? m.videoHeight : m.naturalHeight;
+      m.addEventListener('load', () => {
+        const w = isVideo ? m.width : m.naturalWidth, hh = isVideo ? m.height : m.naturalHeight; // só a proporção importa
         if (media === m && w && hh) onMediaSize(w, hh);
       }, { once: true });
     }
-    // 26.12.12: a imagem anterior fica até a nova ter o primeiro quadro (antes a prévia piscava vazia na troca)
+    // a imagem anterior fica até a nova ter o primeiro quadro (antes a prévia piscava vazia na troca)
     const next = media, old = [...clip.children].filter(c => c !== empty);
     const swap = () => { if (media === next) { old.forEach(o => o.remove()); empty.remove(); } };
-    if (old.length) { clip.append(next); next.addEventListener(isVideo ? 'loadeddata' : 'load', swap, { once: true }); next.addEventListener('error', swap, { once: true }); }
+    if (old.length) { clip.append(next); next.addEventListener('load', swap, { once: true }); next.addEventListener('error', swap, { once: true }); }
     else clip.replaceChildren(next);
     stage.classList.remove('empty');
     apply();

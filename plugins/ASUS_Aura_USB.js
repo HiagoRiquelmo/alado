@@ -63,12 +63,8 @@ function reorder(rgb, order) {
 	return [idx[order[0]], idx[order[1]], idx[order[2]]].map(i => rgb[i]);
 }
 
-function drain() {
-	device.flush();
-}
-
 function query(cmd) {
-	drain();
+	device.flush();
 	device.write([REPORT, cmd], LEN);
 	for (let tries = 0; tries < 4; tries++) {
 		const r = device.read([REPORT], LEN, 300);
@@ -245,14 +241,11 @@ function pickAutomatic() {
 	const spatial = Math.max(...history.map(f => f.bins.size));
 	const overTime = new Set();
 	for (const f of history) for (const b of f.bins) overTime.add(b);
-	{
-		const l = history.map(f => f.lum);
-		device.log(`Ao fechar: ${history.length} quadros · matizes ao mesmo tempo ${spatial} · matizes no tempo ${overTime.size} · brilho ${Math.min(...l).toFixed(2)}–${Math.max(...l).toFixed(2)}`);
-	}
-	if (spatial >= 4) return { mode: HW.rainbow };            // várias cores ao mesmo tempo
-	if (overTime.size >= 4) return { mode: HW.cycle };         // cores trocando com o tempo
 	const lums = history.map(f => f.lum);
 	const hi = Math.max(...lums), lo = Math.min(...lums);
+	device.log(`Ao fechar: ${history.length} quadros · matizes ao mesmo tempo ${spatial} · matizes no tempo ${overTime.size} · brilho ${lo.toFixed(2)}–${hi.toFixed(2)}`);
+	if (spatial >= 4) return { mode: HW.rainbow };            // várias cores ao mesmo tempo
+	if (overTime.size >= 4) return { mode: HW.cycle };         // cores trocando com o tempo
 	if (hi > 0.1 && hi - lo > 0.35 * hi) {                      // pulsando
 		const peak = history[lums.indexOf(hi)].avg;
 		const k = 255 / Math.max(1, ...peak);

@@ -16,7 +16,8 @@
   const img = sctx.createImageData(GW, GH);
   const heat = new Float32Array(GW * GH);
   const PAL = { Magenta: [255, 30, 200], Ciano: [0, 230, 255], Verde: [60, 255, 90], Roxo: [150, 60, 255] };
-  let acc = 0, hue = 0;
+  const keep = new Float32Array(GW); // quanto do calor cada coluna leva para cima
+  let acc = 0, hue = 0, n = 0;
   function color(v, x) {
     // do escuro para a cor neon e para o branco no centro mais quente
     let c = PAL[palette];
@@ -30,12 +31,15 @@
     return [f(0), f(8), f(4)];
   }
   function step() {
+    n++;
+    // labaredas: umas colunas sobem mais que as outras, e o desenho anda
+    for (let x = 0; x < GW; x++) keep[x] = 0.93 + 0.04 * Math.sin(x * Math.PI * 6 / GW + n * 0.045) + 0.03 * Math.sin(x * Math.PI * 14 / GW - n * 0.07);
     for (let x = 0; x < GW; x++) heat[(GH - 1) * GW + x] = Math.random() < intensity / 100 ? 1 : Math.random() * 0.3;
     for (let y = 0; y < GH - 1; y++) for (let x = 0; x < GW; x++) {
       const below = (y + 1) * GW;
       const s = heat[below + x] + heat[below + ((x + GW - 1) % GW)] + heat[below + ((x + 1) % GW)] + heat[Math.min(GH - 1, y + 2) * GW + x];
-      // quanto mais alto, mais esfria: as labaredas ficam na metade de baixo
-      heat[y * GW + x] = Math.max(0, s / 4 - 0.028 - Math.random() * 0.022);
+      // quanto mais alto, mais esfria, mas sem apagar: o que está no topo do setup (teclado, memórias) também pega fogo
+      heat[y * GW + x] = s / 4 * (keep[x] + Math.random() * 0.05);
     }
   }
   function frame() {

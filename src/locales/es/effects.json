@@ -44,7 +44,7 @@
   "noPlaylistsText": "Una lista cambia de efecto sola en el intervalo que elijas.",
   "createPlaylist": "+ Crear lista",
   "yourPlaylists": "Tus listas",
-  "every": "cambia cada {s}s",
+  "every": "cambia cada {time}",
   "shuffled": "aleatorio",
   "playingNow": "reproduciendo ahora",
   "stop": "Detener",

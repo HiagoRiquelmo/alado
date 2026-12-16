@@ -102,6 +102,20 @@ function __fxBoot(cfg) {
     lastFull = new Uint32Array(a);
     return false;
   }
+  // sem prévia na tela, basta ler do canvas o retângulo que contém os LEDs: { x, y, w, h, idx (na memória do retângulo) }
+  var box = null;
+  function gatherBox(idx) {
+    var x0 = W, y0 = H, x1 = -1, y1 = -1, i, px, x, y;
+    for (i = 0; i < idx.length; i++) {
+      if (idx[i] < 0) continue;
+      px = idx[i] / 4; x = px % W; y = (px - x) / W;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (x1 < 0) return { x: 0, y: 0, w: 1, h: 1, idx: idx }; // nenhum LED sobre o canvas
+    var w = x1 - x0 + 1, out = new Int32Array(idx.length);
+    for (i = 0; i < idx.length; i++) { px = idx[i] / 4; x = px % W; out[i] = idx[i] < 0 ? -1 : (((px - x) / W - y0) * w + x - x0) * 4; }
+    return { x: x0, y: y0, w: w, h: y1 - y0 + 1, idx: out };
+  }
   var frameMs = 1000 / (cfg.fps || 60);
   var captureMs = 1000 / (cfg.captureFps || 30);
   var acc = 0, lastTick = realNow();
@@ -132,11 +146,11 @@ function __fxBoot(cfg) {
     var wanted = wantFull || (gather && gather.idx.length); // tabela vazia = nenhum LED para ler
     if (wanted && (!paused || dirty) && now - lastCap >= captureMs - 4) { // tolerância para a imprecisão dos timers do Windows
       lastCap = now;
-      var data = capture();
+      var data = wantFull ? capture(0, 0, W, H) : capture(box.x, box.y, box.w, box.h);
       if (data) {
         dirty = false;
         if (gather) {
-          var idx = gather.idx, out = new Uint8Array(idx.length * 3), same = lastSent && lastSent.v === gather.v;
+          var idx = wantFull ? gather.idx : box.idx, out = new Uint8Array(idx.length * 3), same = lastSent && lastSent.v === gather.v;
           for (var i = 0, o = 0; i < idx.length; i++, o += 3) {
             var p = idx[i];
             if (p >= 0) { out[o] = data[p]; out[o + 1] = data[p + 1]; out[o + 2] = data[p + 2]; }
@@ -154,16 +168,16 @@ function __fxBoot(cfg) {
     if (!driven) realSetTimeout(tick, Math.max(1, frameMs - (realNow() - now)));
   }
 
-  /** Pixels RGBA do canvas do efeito em W×H (ou null se ainda não há canvas). */
-  function capture() {
+  /** Pixels RGBA de um retângulo do efeito, com o canvas em W×H (ou null se ainda não há canvas). */
+  function capture(x, y, w, h) {
     var c = canvasEl();
     if (!c || !c.width || !c.height) return null;
     try {
-      if (c.__fx2d && c.width === W && c.height === H) return c.__fx2d.getImageData(0, 0, W, H).data;
+      if (c.__fx2d && c.width === W && c.height === H) return c.__fx2d.getImageData(x, y, w, h).data;
       if (!cap) { cap = document.createElement('canvas'); cap.width = W; cap.height = H; capCtx = origGetContext.call(cap, '2d', { willReadFrequently: true }); }
       capCtx.clearRect(0, 0, W, H);
       capCtx.drawImage(c, 0, 0, W, H);
-      return capCtx.getImageData(0, 0, W, H).data;
+      return capCtx.getImageData(x, y, w, h).data;
     } catch (e) { return null; }
   }
 
@@ -176,7 +190,7 @@ function __fxBoot(cfg) {
       var cb = window['on' + d.name + 'Changed'];
       if (typeof cb === 'function') { try { cb(); } catch (err) { console.error(String(err)); } }
     } else if (d.__fx === 'gather') {
-      gather = d.gather;
+      gather = d.gather; box = gather && gatherBox(gather.idx);
     } else if (d.__fx === 'full') {
       wantFull = !!d.on;
       lastFull = null; // quem acabou de pedir (prévia, miniatura) recebe o quadro atual na hora

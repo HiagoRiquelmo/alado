@@ -2,7 +2,7 @@
 // segmentos como os de uma mesa de som, pintadas com a paleta do clima da música que está tocando (as três cores
 // sobem de baixo para cima, como verde → amarelo → vermelho num mixer de verdade). Em cima de cada coluna, o
 // "teto": o pico recente, que segura um instante e cai devagar. Cores sólidas, sem degradê (mesma linguagem do app).
-// Leve: ~30 quadros/s num canvas, só enquanto está na tela; para quando a tela fecha ou a janela se esconde.
+// Leve: ~30 quadros/s num canvas, só enquanto está na tela (que é desmontada quando a janela se esconde).
 
 const SEGMENTS = 9; // menos fileiras: cubos maiores, quase quadrados
 const IDLE = 'rgba(255, 255, 255, 0.05)';
@@ -99,9 +99,7 @@ export function createMixer(container, source) {
     }
   }
 
-  let timer = null;
-  const tick = () => { if (!document.hidden) draw(); };
-  timer = setInterval(tick, 33);
+  const timer = setInterval(draw, 33);
   draw();
   return () => { clearInterval(timer); ro.disconnect(); canvas.remove(); };
 }

@@ -161,10 +161,10 @@ class SerialPortWin {
   }
   /** Espera uma resposta completa da tela por até `ms`. */
   async reply(ms) {
-    for (const end = Date.now() + ms; ;) {
+    for (const end = performance.now() + ms; ;) {
       const r = parseReply(this.pending);
       if (r) { this.pending = Buffer.from(r.rest); return r.reply; }
-      const left = end - Date.now();
+      const left = end - performance.now();
       if (left <= 0) return null;
       const chunk = await this.read(Math.min(100, left));
       if (chunk.length) this.pending = Buffer.concat([this.pending, chunk]);
@@ -261,10 +261,13 @@ const gamdias = {
         name: info.name, model: info.model, port: info.path, kind: info.kind, width: info.width, height: info.height, untested: !!info.untested,
         firmware: v.firmware || null, hardware: v.hardware || null, app: v.app || null
       };
+      // uma conversa por vez: um comando no meio dos pedaços de uma imagem viraria parte dela
+      let last = Promise.resolve();
+      const inTurn = fn => { const p = last.then(fn); last = p.catch(() => {}); return p; };
       const conn = {
         info, device,
-        setBrightness: v => request('brightness', { value: Math.max(0, Math.min(100, Math.round(v))) }),
-        async sendFrame(jpeg) {
+        setBrightness: v => inTurn(() => request('brightness', { value: Math.max(0, Math.min(100, Math.round(v))) })),
+        sendFrame: jpeg => inTurn(async () => {
           if (info.kind === 'hid') return port.writeReports(hidRealtimeChunks(jpeg).flatMap(c => hidReports(c)));
           for (let off = 0; off < jpeg.length; off += 1024) await port.write(jpeg.subarray(off, off + 1024));
           // o que a tela devolveu desde o último quadro (nada pode acumular na porta): "200" é a confirmação de
@@ -272,8 +275,8 @@ const gamdias = {
           for (let buf = await port.drain(), r; (r = parseReply(buf)); buf = r.rest) {
             if (r.reply.status !== 200) throw new LcdError('protocol', tr('lcd.imageRefused', { reason: r.reply.error ? tr(`lcd.reply.${r.reply.error}`) : r.reply.status }));
           }
-        },
-        close: async () => { try { await request('realtimeDisplay', { enable: false }, 500); } catch {} port.close(); }
+        }),
+        close: () => inTurn(async () => { try { await request('realtimeDisplay', { enable: false }, 500); } catch {} port.close(); })
       };
       return conn;
     } catch (e) { port.close(); throw e; }
@@ -304,7 +307,7 @@ async function diagnoseUsb() {
  * state = { connected, device, error: { code, message } | null }.
  */
 class CoolerLcd {
-  constructor({ onState, brightness = 100 }) { this.onState = onState; this.conn = null; this.busy = false; this.state = { connected: false, device: null, error: null }; this.brightness = brightness; this.retryAfter = 0; this.misses = 0; }
+  constructor({ onState, brightness = 100 }) { this.onState = onState; this.conn = null; this.busy = false; this.state = { connected: false, device: null, error: null }; this.brightness = brightness; this.retryAfter = 0; this.misses = 0; this.closes = 0; }
   setState(p) { this.state = { ...this.state, ...p }; this.onState?.(this.state); }
 
   /**
@@ -326,11 +329,16 @@ class CoolerLcd {
   async detectAll() { const all = []; for (const d of DRIVERS) all.push(...await d.detect().catch(() => [])); return all; }
   async ensure(force = false) {
     if (this.conn) return this.conn;
-    if (this.connecting) return this.connecting;
+    if (this.connecting) {
+      if (this.connectingTurn === this.closes) return this.connecting;
+      await this.connecting; // tentativa cancelada por um close(): espera ela soltar a porta e começa outra
+      return this.ensure(force);
+    }
     // sem cooler: procura de novo só depois de `retryAfter` — 15 s, dobrando a cada busca vazia até 2 min (cada busca
     // abre o registro do Windows e lista o USB; o app fica ligado o dia todo), e 3 s depois de uma queda
     if (!force && Date.now() < this.retryAfter) return null;
     this.retryAfter = Date.now() + Math.min(120000, 15000 * 2 ** this.misses);
+    const turn = this.connectingTurn = this.closes;
     this.connecting = (async () => {
       try {
         const found = await this.detectAll();
@@ -338,12 +346,17 @@ class CoolerLcd {
         this.misses = 0;
         let lastError = null;
         for (const info of found) { // mais de uma porta/caminho: usa o primeiro que conversar
+          let conn = null;
           try {
-            this.conn = await DRIVERS.find(d => d.id === info.driver).open(info);
-            await this.conn.setBrightness(this.brightness);
-            this.setState({ connected: true, device: this.conn.device, error: null });
-            return this.conn;
-          } catch (e) { this.conn = null; lastError = e; }
+            conn = await DRIVERS.find(d => d.id === info.driver).open(info);
+            const sent = this.brightness;
+            await conn.setBrightness(sent);
+            if (turn !== this.closes) { await conn.close(); return null; } // desligado enquanto conectava
+            this.conn = conn;
+            if (this.brightness !== sent) await this.setBrightness(this.brightness); // mudou enquanto conectava
+            this.setState({ connected: true, device: conn.device, error: null });
+            return conn;
+          } catch (e) { await conn?.close(); lastError = e; } // sem fechar, a porta ficaria "em uso" por nós mesmos
         }
         this.setState({ connected: false, device: { name: found[0].name, port: found[0].path, kind: found[0].kind }, error: { code: lastError.code || 'open', message: lastError.message } });
         return null;
@@ -368,7 +381,7 @@ class CoolerLcd {
     } finally { this.busy = false; }
   }
   async setBrightness(v) { this.brightness = v; try { await this.conn?.setBrightness(v); } catch {} }
-  async close(report = true) { const c = this.conn; this.conn = null; try { await c?.close(); } catch {} if (report) this.setState({ connected: false }); }
+  async close(report = true) { this.closes++; this.retryAfter = 0; const c = this.conn; this.conn = null; try { await c?.close(); } catch {} if (report) this.setState({ connected: false }); }
 }
 
 module.exports = { CoolerLcd, setTranslator, frame, parseReply, command, hidRealtimeChunks, hidReports };

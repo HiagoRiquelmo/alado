@@ -3,8 +3,6 @@
   "subtitle": "Sua imagem ou GIF favorito brilhando na tela do watercooler. Arraste arquivos aqui para adicionar.",
   "preview": "Prévia da tela",
   "rotate": "Girar 90°",
-  "fitCover": "Preencher",
-  "fitContain": "Mostrar inteira",
   "show": "Mostrar no cooler",
   "showLabel": "Mostrar a imagem no cooler",
   "brightness": "Brilho da tela",
@@ -43,6 +41,5 @@
   "addHint": "Adicionar imagens e GIFs para a tela do cooler",
   "clickToCheck": "Clique para verificar de novo",
   "brightnessHint": "Brilho da tela do cooler",
-  "fitHint": "Preencher toda a tela redonda ou mostrar a imagem inteira",
   "emptyText": "Adicione imagens (PNG, JPG, WebP) ou GIFs — pelo botão ou arrastando para cá. Depois é só clicar em uma para mostrar no cooler."
 }

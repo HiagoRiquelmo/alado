@@ -1,4 +1,4 @@
-// Controles rápidos (26.12.14): bandeja e atalhos globais chegam aqui como ações ('next', 'prev', 'pause',
+// Controles rápidos: bandeja e atalhos globais chegam aqui como ações ('next', 'prev', 'pause',
 // 'brightness:50', 'brightUp', 'brightDown', 'toggleOff'/'allOff').
 //
 // "Desligar tudo" apaga os LEDs sem fechar o app e sem mexer na configuração: o brilho geral vai a 0 só na memória
@@ -38,8 +38,14 @@ function setBrightness(v) {
   v = Math.max(5, Math.min(L.MAX_BRIGHTNESS, Math.round(v)));
   if (lightsAreOff()) setLightsOff(false);
   L.setGlobalBrightness(v, { persist: true });
-  emit('brightness', v);
   reportTray();
+}
+
+/** Pausar/continuar pelo botão da tela. Com tudo desligado, "continuar" religa os LEDs. */
+export function togglePause() {
+  if (!lightsAreOff()) return pb.setPaused(!app.store.canvasPaused);
+  setLightsOff(false);
+  pb.setPaused(false);
 }
 
 function handleAction(a) {

@@ -1,10 +1,10 @@
-// Subaba Descobrir: desde a 26.12.8 mostra primeiro os efeitos já instalados (opts.installed, os cartões do antigo
+// Subaba Descobrir: mostra primeiro os efeitos já instalados (opts.installed, os cartões do antigo
 // "Todos", que aplicam com um clique) e depois os efeitos para instalar — o pacote que vem com o app (efeitos-extras), as fontes online que a
-// pessoa adicionar e os efeitos de terceiros que ela trouxe (Importar) ou desinstalou. Instalar coloca em "Todos";
+// pessoa adicionar e os efeitos de terceiros que ela trouxe (Importar) ou desinstalou. Instalar passa o efeito para os instalados;
 // desinstalar devolve para cá; "Excluir do app" (só nos trazidos pela pessoa) apaga de vez.
 // Nome e descrição de cada efeito são conteúdo da fonte (vêm como o autor escreveu); o resto da tela é traduzido.
 import { app, setEffects } from '../state.js';
-import { h, modal, prompt, toast, searchBox, confirmDialog, moreButton, emptyState, icon as ico } from '../ui.js';
+import { h, modal, prompt, toast, searchBox, confirmDialog, moreButton, emptyState, matches, icon as ico } from '../ui.js';
 import { t, categoryLabel, catalogText } from '../i18n.js';
 import * as pb from '../playback.js';
 import { mountPreview, queueThumb } from '../effectPreview.js';
@@ -29,13 +29,13 @@ function fmtDate(v) {
 }
 
 /**
- * Popup de informações de um efeito (clique no cartão ou na imagem). v2.12: tão completo quanto o das mídias do
+ * Popup de informações de um efeito (clique no cartão ou na imagem): tão completo quanto o das mídias do
  * Papel de Parede — prévia ao vivo, descrição e uma ficha com tipo, categoria, autor, versão, data, origem, tamanho e
- * os ajustes que o efeito oferece. Devolve 'installed' se a pessoa instalou por ali.
+ * os ajustes que o efeito oferece.
  */
 async function previewItem(item) {
   const fx = await window.api.explore.read(item.key).catch(e => { toast(e.message, 'err'); return null; });
-  if (!fx) return null;
+  if (!fx) return;
   const info = fx.info || {};
   const props = info.properties || [];
   const stage = h('div', { class: 'si-frame', style: { position: 'relative' } });
@@ -72,18 +72,17 @@ async function previewItem(item) {
   if (action === 'apply' && id) pb.applyEffect(id);
   if (action === 'get') {
     const newId = await installItem(item);
-    if (newId) { pb.applyEffect(newId); return 'installed'; }
+    if (newId) pb.applyEffect(newId);
   }
-  return null;
 }
 
 /**
- * Cartão de um efeito do catálogo. onChange: chamado depois de instalar/atualizar (para redesenhar).
+ * Cartão de um efeito do catálogo. onChange: chamado depois de excluir do app (instalar já avisa pelo evento 'effects').
  * onLive(thumb): recebe a área da imagem para montar uma prévia ao vivo (só o destaque do Descobrir).
  */
 function catalogCard(item, { onChange, badge = null, onLive } = {}) {
   const thumb = h('div', { class: 'lib-thumb', style: { cursor: 'pointer' }, title: t('discover.preview'),
-    onclick: async () => { if (await previewItem(item) === 'installed') onChange?.(); } });
+    onclick: () => previewItem(item) });
   const img = item.image || item.thumb;
   if (img) thumb.style.backgroundImage = `url("${img}")`;
   else {
@@ -94,24 +93,24 @@ function catalogCard(item, { onChange, badge = null, onLive } = {}) {
   }
   if (badge) thumb.append(badge);
   onLive?.(thumb);
-  const install = async () => { if (await installItem(item)) onChange?.(); };
+  const install = () => installItem(item);
   // uma só ação por cartão: Instalar / Atualizar, ou um aviso discreto de que já está instalado
   const action = !item.installed ? h('button', { class: 'btn sm primary', onclick: install }, ico('download'), t('discover.install'))
     : item.updateAvailable ? h('button', { class: 'btn sm primary', onclick: install }, ico('refresh'), t('discover.update'))
     : h('span', { class: 'lib-owned' }, ico('check'), t('discover.owned'));
   // ⋯ no canto da imagem: pré-visualizar, instalar e, nos trazidos pela pessoa, excluir do app
   thumb.append(h('div', { class: 'thumb-tools', onclick: ev => ev.stopPropagation() }, moreButton(() => [
-    { label: t('discover.preview'), action: async () => { if (await previewItem(item) === 'installed') onChange?.(); } },
+    { label: t('discover.preview'), action: () => previewItem(item) },
     !item.installed ? { label: t('discover.install'), action: install } : null,
-    // 26.12.14: todo efeito ainda não instalado pode sair do app (recebidos: apaga a cópia; pacote/online: some de vez)
+    // todo efeito ainda não instalado pode sair do app (recebidos: apaga a cópia; pacote/online: some de vez)
     ...(!item.installed ? ['-', { label: t('discover.deleteFromApp'), action: async () => {
       const text = item.local ? t('discover.deleteFromAppText', { name: nm(item) }) : t('discover.removeFromAppText', { name: nm(item) });
       if (!await confirmDialog(t('discover.deleteFromApp'), text, t('common.delete'), true)) return;
       if (await window.api.explore.removeFromApp(item.key)) { toast(t('discover.deleted', { name: nm(item) })); onChange?.(); }
     } }] : [])
   ], { cls: 'star more' })));
-  // v2.12: clicar em qualquer parte do cartão abre as informações; instalar só pelo botão Instalar
-  const openInfo = async () => { if (await previewItem(item) === 'installed') onChange?.(); };
+  // clicar em qualquer parte do cartão abre as informações; instalar só pelo botão Instalar
+  const openInfo = () => previewItem(item);
   return h('div', { class: `card lib-card clickable ${item.installed ? '' : 'not-installed'}`, role: 'button', tabindex: '0', 'aria-label': `${t('library.infoOpen')}: ${nm(item)}`,
     onclick: e => { if (!e.target.closest('button, .thumb-tools, .lib-thumb')) openInfo(); },
     onkeydown: e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openInfo(); } } }, thumb,
@@ -120,16 +119,22 @@ function catalogCard(item, { onChange, badge = null, onLive } = {}) {
       h('div', { class: 'lib-desc' }, ds(item) || t('effects.noDescription'))));
 }
 
-/** Desenha o Descobrir dentro de `body`. Devolve { reload, manageSources, dispose } para o cabeçalho da aba Efeitos. */
+/** Desenha o Descobrir dentro de `body`. Devolve { reload (baixa as fontes de novo), refresh, manageSources, dispose }. */
 export function discoverPane(body, { installed = null } = {}) {
   let cat = { sources: [], items: [] }, loaded = false, q = '', category = '', busy = false;
   let heroPreview = null;
-  let drawFn = null; // o draw() da tela atual: redesenha a lista sem recarregar o catálogo
   const mine = () => installed ? installed.list() : [];
 
+  let loads = 0, disposed = false;
   async function load(refresh = false) {
-    try { cat = await window.api.explore.list(refresh); } // pacote que vem com o app + fontes online
-    catch (e) { toast(t('discover.loadFailed', { error: e.message }), 'err'); }
+    const my = ++loads;
+    try {
+      const list = await window.api.explore.list(refresh); // pacote que vem com o app + fontes online
+      if (disposed) return;
+      // já há um pedido mais novo; se este baixou as fontes, aquele pode ter respondido com a lista antiga: lê de novo
+      if (my !== loads) { if (refresh) load(); return; }
+      cat = list;
+    } catch (e) { if (disposed) return; toast(t('discover.loadFailed', { error: e.message }), 'err'); }
     loaded = true;
     render();
   }
@@ -142,19 +147,17 @@ export function discoverPane(body, { installed = null } = {}) {
     if (btn) btn.textContent = t('discover.downloading', { n: items.length });
     try {
       const r = await window.api.explore.installMany(items.map(i => i.key));
-      setEffects(r.list);
+      busy = false;
+      setEffects(r.list); // recarrega o catálogo
       const n = r.installed.length;
       toast(r.errors.length ? t('discover.someFailed', { n, failed: r.errors.length }) : t('discover.allInstalled', { n }), r.errors.length ? 'err' : undefined);
-    } catch (e) { toast(t('discover.downloadFailed', { error: e.message }), 'err'); }
-    busy = false;
-    await load();
+    } catch (e) { busy = false; toast(t('discover.downloadFailed', { error: e.message }), 'err'); render(); }
   }
 
   function render() {
     heroPreview?.destroy(); heroPreview = null;
     body.innerHTML = '';
     if (!loaded) { body.append(h('div', { class: 'empty' }, t('discover.loading'))); return; }
-    drawFn = null;
     if (!cat.items.length && !cat.sources.length && !mine().length) {
       body.append(emptyState(t('discover.noSourcesTitle'), t('discover.noSourcesText'), h('button', { class: 'btn primary', onclick: addSource }, ico('plus'), t('discover.addSource'))));
       return;
@@ -163,8 +166,8 @@ export function discoverPane(body, { installed = null } = {}) {
     if (failed.length) body.append(h('div', { class: 'banner err', role: 'alert' }, ico('error'), h('span', { class: 'grow' }, t('discover.sourcesDown', { names: failed.map(s => s.name).join(', ') }))));
     const updates = cat.items.filter(i => i.updateAvailable);
     if (updates.length) body.append(h('div', { class: 'banner info' }, ico('refresh'), h('span', { class: 'grow' }, t('discover.updatesAvailable', { n: updates.length })),
-      h('button', { class: 'btn sm primary', onclick: async () => { for (const u of updates) await installItem(u); load(); } }, t('discover.updateAll'))));
-    // destaque: toca ao vivo dentro do próprio cartão. v2.12: sorteado pelo principal a cada vez que o PC liga
+      h('button', { class: 'btn sm primary', onclick: async () => { for (const u of updates) await installItem(u); } }, t('discover.updateAll'))));
+    // destaque: toca ao vivo dentro do próprio cartão; sorteado pelo principal a cada vez que o PC liga
     // (cat.featuredKey); sem ele, o primeiro ainda não instalado, como antes
     const featuredKey = (cat.featuredKey && cat.items.some(i => i.key === cat.featuredKey && !i.installed) ? cat.featuredKey : null)
       || cat.items.find(i => !i.installed)?.key || null;
@@ -184,12 +187,12 @@ export function discoverPane(body, { installed = null } = {}) {
         toast(t('discover.restored', { n })); load();
       } }], { cls: 'btn icon ghost', alignRight: true }) : null), grid);
     function draw() {
-      const ql = q.trim().toLowerCase();
-      // o que já foi baixado sai daqui e fica em "Todos" (só volta a aparecer se ganhar versão nova)
-      const list = cat.items.filter(i => (!i.installed || i.updateAvailable) && (!category || i.category === category) && (!ql || `${nm(i)} ${i.name} ${i.publisher} ${ds(i)} ${i.tags.join(' ')}`.toLowerCase().includes(ql)))
+      const ql = q.trim();
+      // o que já foi baixado sai daqui e aparece entre os instalados (só volta se ganhar versão nova)
+      const list = cat.items.filter(i => (!i.installed || i.updateAvailable) && (!category || i.category === category) && matches(`${nm(i)} ${i.name} ${i.publisher} ${ds(i)} ${i.tags.join(' ')}`, ql))
         .sort((a, b) => (a.installed - b.installed) || nm(a).localeCompare(nm(b)));
       missing = list.filter(i => !i.installed);
-      const own = mine().filter(e => (!category || e.category === category) && (!ql || installed.text(e).toLowerCase().includes(ql)))
+      const own = mine().filter(e => (!category || e.category === category) && matches(installed.text(e), ql))
         .sort((a, b) => installed.text(a).localeCompare(installed.text(b)));
       getAll.replaceChildren(ico('download'), t(category || ql ? 'discover.getThese' : 'discover.getAll', { n: missing.length }));
       getAll.hidden = !missing.length;
@@ -208,7 +211,7 @@ export function discoverPane(body, { installed = null } = {}) {
           onChange: () => load(),
           badge: featured ? h('span', { class: 'badge chip featured' }, ico('star', 'fill'), t('discover.featured')) : null,
           onLive: featured ? thumb => window.api.explore.read(i.key).then(fx => {
-            if (!thumb.isConnected) return;
+            if (disposed || !thumb.isConnected) return;
             heroPreview?.destroy();
             const live = h('div', { style: { position: 'absolute', inset: '0', overflow: 'hidden' } });
             thumb.prepend(live);
@@ -217,7 +220,6 @@ export function discoverPane(body, { installed = null } = {}) {
         }));
       }
     }
-    drawFn = draw;
     draw();
   }
 
@@ -252,5 +254,5 @@ export function discoverPane(body, { installed = null } = {}) {
 
   render();
   load();
-  return { reload: () => load(true), refresh: () => load(), redraw: () => (drawFn ? drawFn() : render()), manageSources, dispose: () => heroPreview?.destroy() };
+  return { reload: () => load(true), refresh: () => load(), manageSources, dispose: () => { disposed = true; heroPreview?.destroy(); heroPreview = null; } };
 }

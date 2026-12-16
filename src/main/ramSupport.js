@@ -22,7 +22,9 @@ class RamSupport {
     Object.assign(this, helperPaths(dataDir));
     this.onStatus = onStatus || (() => {});
     this.busy = null;
+    this.forgetTask();
   }
+  forgetTask() { this.taskCache = null; this.taskMissingAt = -Infinity; }
 
   async driverVersion() {
     return regValue('HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\PawnIO', 'DisplayVersion');
@@ -37,12 +39,15 @@ class RamSupport {
   // A resposta só muda quando a tarefa é registrada (ativação): guardada até lá (antes: um PowerShell de ~700 ms a cada
   // abertura da tela Dispositivos).
   async validTask() {
-    if (this.taskCache !== undefined) return this.taskCache;
+    if (this.taskCache) return this.taskCache;
+    // "não existe" vale só por alguns segundos: logo depois do boot o schtasks pode demorar e responder vazio
+    if (performance.now() - this.taskMissingAt < 8000) return null;
     for (const name of [taskName(process.execPath), LEGACY_TASK]) {
       const tk = await scheduledTask(name);
       if (tk && samePath(tk.command, process.execPath) && tk.arguments.toLowerCase().includes(`--data-dir=${this.dataDir}`.toLowerCase())) return (this.taskCache = name);
     }
-    return (this.taskCache = null);
+    this.taskMissingAt = performance.now();
+    return null;
   }
 
   /** O auxiliar responde de verdade (conexão autenticada)? Arquivo de conexão de um auxiliar morto é apagado. */
@@ -143,7 +148,7 @@ class RamSupport {
   elevateHelper(installDriver = null) {
     const appArgs = this.app.isPackaged ? [] : [this.app.getAppPath()];
     const r = elevate(process.execPath, helperArgs(appArgs, this.dataDir, true, installDriver));
-    this.taskCache = undefined; // a tarefa é (re)registrada agora: a próxima consulta lê de novo
+    this.forgetTask(); // a tarefa é (re)registrada agora: a próxima consulta lê de novo
     if (!r.ok) throw new Error(r.error === 'cancelled' ? this.t('ram.uacDenied') : r.error);
   }
 
@@ -195,7 +200,7 @@ class RamSupport {
       } catch (e) {
         return { ok: false, error: e.message, restart: !!e.restart };
       } finally {
-        this.taskCache = undefined;
+        this.forgetTask();
         this.setBusy(null);
         this.enabling = null;
       }
@@ -214,7 +219,8 @@ class RamSupport {
       fs.mkdirSync(this.modulesDir, { recursive: true });
       for (const f of [...MODULE_FILES, 'VERSION.txt']) {
         const src = path.join(bundleDir, 'modules', f), dst = path.join(this.modulesDir, f);
-        if (fs.existsSync(src) && !fs.existsSync(dst)) fs.copyFileSync(src, dst);
+        // versão nova do app pode trazer módulos mais novos
+        if (fs.existsSync(src) && !(fs.existsSync(dst) && fs.readFileSync(dst).equals(fs.readFileSync(src)))) fs.copyFileSync(src, dst);
       }
       if (!this.modulesReady()) return { ok: false, error: this.t('ram.modulesMissing') };
       const driver = await this.driverVersion();
@@ -224,6 +230,15 @@ class RamSupport {
       this.elevateHelper(driver ? null : setup);
       return { ok: true };
     } catch (e) { return { ok: false, error: e.message }; }
+  }
+
+  /** Desinstalação: apaga a tarefa agendada deste executável. Registrada com privilégio, costuma pedir a permissão do Windows. */
+  async removeTask() {
+    const task = await this.validTask();
+    if (!task) return;
+    const args = ['/Delete', '/TN', task, '/F'];
+    if (!(await schtasks(args)).ok) elevate(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'schtasks.exe'), args);
+    this.forgetTask();
   }
 
   setBusy(msg) { this.busy = msg; this.onStatus({ busy: msg }); }

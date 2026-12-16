@@ -44,7 +44,7 @@
   "noPlaylistsText": "A playlist switches effects on its own at the interval you choose.",
   "createPlaylist": "+ Create playlist",
   "yourPlaylists": "Your playlists",
-  "every": "switches every {s}s",
+  "every": "switches every {time}",
   "shuffled": "shuffled",
   "playingNow": "playing now",
   "stop": "Stop",

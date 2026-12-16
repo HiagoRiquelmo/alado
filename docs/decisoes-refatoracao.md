@@ -729,3 +729,37 @@ etc., `HydraflowMemoriaRGB`, protocolos de hardware, `src/smbus/pawnio.js` (`Cre
 na 26.12.14 como risco de aparelho). Repetições pequenas entre processos diferentes (o `set` com caminho do store no
 principal e na janela; o percurso de pastas de plugins e de efeitos) ficaram: juntar exigiria um módulo comum entre
 CommonJS e ES por poucas linhas.
+
+# Limpeza e desempenho da 2.16.0
+
+Cada lote passou por um juiz independente; o que ele apontou foi corrigido no lote seguinte.
+
+- **Quadros por canal direto** (`MessageChannelMain`, `main.js` → `linkDirect`): janela → motor e captura → janela não
+  passam mais pelo processo principal. O principal só entrega o canal de novo quando um dos lados reinicia.
+- **USB por evento** (`WM_DEVICECHANGE`) em vez de listar os aparelhos a cada poucos segundos.
+- **Ambientação com a tela parada:** não chega quadro novo, então a própria fonte termina a transição (`settling`) e manda
+  a cor final exata. Sem isso o LED parava no meio do caminho.
+- **Coberto por tela cheia** (`watchCover`): vale o mesmo que escondido, mas só se a janela da frente cobrir todos os
+  monitores que o Alado toca. O aviso de "tela cheia" do Windows não serve aqui: pode ser de outro monitor.
+- **Prévia de vídeo** (`transformEditor.js` → `firstFrame`): fica só o primeiro quadro num canvas. O `<video>` parado de um
+  4K segurava ~350 MB.
+- **"Para instalar" por hardlink** (`library.js` → `bringIn`): a mídia que vem com o app não ocupa o disco duas vezes. Em
+  outro disco, copia.
+- **Auxiliar da RAM** sai 15 s depois que o Alado fecha (eram 90 s): elevado, ele prendia o `Alado.exe` na troca de versão.
+- **Desinstalar** (`Alado.exe --uninstall`) tira o item de inicialização e a tarefa da RAM. Não roda na troca de versão. O
+  driver PawnIO e os dados da pessoa ficam.
+- **Não mexido:** `dxcompiler.dll` (25 MB) continua no pacote, porque um efeito que use WebGPU precisaria dela.
+
+# Correções da 2.16.1
+
+- **"O teclado não conecta":** ele estava conectado e recebendo preto. No Chama Neon o fogo morria na metade da tela, e a
+  organização automática põe o teclado e as memórias em cima. Medido com o layout real: teclado 0 de 255 com o efeito
+  ligado. As labaredas agora vão até o topo, e o Caleidoscópio chega às laterais (as colunas das pontas ficavam em 0).
+  Efeito novo: confira que nenhuma região do canvas fica sempre apagada.
+- **Efeito do pacote corrigido chega à cópia instalada** (`explore.js` → `refreshExtras`): só se ela for idêntica a uma
+  versão já publicada (`replaces` no índice, SHA-1). Ao corrigir um efeito do pacote: subir `version` e pôr em
+  `replaces` o SHA-1 do arquivo antigo (com fim de linha \n).
+- **HID** (`providers/plugin.js`): ligar/desligar e recarregar abrem uma conexão nova (a antiga morre quando o aparelho é
+  tirado e recolocado na mesma porta); quando a escrita volta depois de falhar, o plugin inicializa de novo, sem
+  Shutdown; dispositivo em erro é tentado de novo sozinho até 6 vezes, cada vez mais espaçado.
+- **Ambientação → Som:** saiu a linha do tom, BPM e momento da música. O motor continua usando o tom na emoção.

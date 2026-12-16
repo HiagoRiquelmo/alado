@@ -12,7 +12,9 @@ const { taskName, helperPaths } = require('./protocol');
 const { schtasks } = require('../common/winsys');
 const { createI18n, langFromConfig } = require('../common/i18n');
 
-const IDLE_EXIT_MS = 90 * 1000;
+// Sem ninguém conectado o auxiliar sai: logo depois que o Alado fecha (elevado, ele prenderia o Alado.exe e o instalador
+// não conseguiria trocar a versão), ou se o app nem chegou a conectar.
+const IDLE_EXIT_MS = 90 * 1000, CLOSED_EXIT_MS = 15 * 1000;
 
 const xmlEscape = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -81,7 +83,7 @@ function runHelper({ dataDir, exe, taskArgs, register, installDriver: setup }) {
 
   const clients = new Set();
   let idleTimer = null;
-  const armIdle = () => { clearTimeout(idleTimer); if (!clients.size) idleTimer = setTimeout(() => { log('Sem clientes, encerrando'); process.exit(0); }, IDLE_EXIT_MS); };
+  const armIdle = ms => { clearTimeout(idleTimer); if (!clients.size) idleTimer = setTimeout(() => { log('Sem clientes, encerrando'); process.exit(0); }, ms); };
 
   const server = net.createServer(sock => {
     let authed = false;
@@ -93,6 +95,13 @@ function runHelper({ dataDir, exe, taskArgs, register, installDriver: setup }) {
       buf += d.toString('utf8');
       if (buf.length > 1e6) { sock.destroy(); return; }
       let i;
+      const latest = new Map(); // pente → última cor deste lote: com o barramento ocupado, as do meio já ficaram velhas
+      const write = () => {
+        for (const [dimm, rgb] of latest) {
+          try { dram.setColors(bus, dimm, rgb); } catch (e) { reply({ type: 'error', addr: dimm.addr, error: errorText(e) }); }
+        }
+        latest.clear();
+      };
       while ((i = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
         let msg; try { msg = JSON.parse(line); } catch { continue; }
@@ -106,15 +115,16 @@ function runHelper({ dataDir, exe, taskArgs, register, installDriver: setup }) {
         if (msg.cmd === 'colors') {
           const dimm = dimms.find(x => x.addr === msg.addr);
           if (!dimm || !Array.isArray(msg.rgb)) continue;
-          try { dram.setColors(bus, dimm, msg.rgb.slice(0, dimm.leds * 3).map(v => Math.max(0, Math.min(255, v | 0)))); }
-          catch (e) { reply({ type: 'error', addr: dimm.addr, error: errorText(e) }); }
+          latest.set(dimm, msg.rgb.slice(0, dimm.leds * 3).map(v => Math.max(0, Math.min(255, v | 0))));
         } else if (msg.cmd === 'detect') {
+          write();
           if (bus.dev) { try { dimms = dram.detect(bus, log); busError = null; } catch (e) { busError = errorText(e); log('Erro: ' + e.message); } }
           hello();
         }
       }
+      write();
     });
-    sock.on('close', () => { clients.delete(sock); armIdle(); });
+    sock.on('close', () => { if (clients.delete(sock)) armIdle(CLOSED_EXIT_MS); });
     sock.on('error', () => {});
   });
   server.on('error', e => { log('Servidor indisponível: ' + e.message); process.exit(1); });
@@ -124,7 +134,7 @@ function runHelper({ dataDir, exe, taskArgs, register, installDriver: setup }) {
     log(`Aguardando o Alado na porta local ${port}`);
   });
   process.on('exit', () => { try { const c = JSON.parse(fs.readFileSync(connFile, 'utf8')); if (c.pid === process.pid) fs.rmSync(connFile, { force: true }); } catch {} });
-  armIdle();
+  armIdle(IDLE_EXIT_MS);
 }
 
 module.exports = { runHelper };

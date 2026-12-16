@@ -1,5 +1,5 @@
 /* ================= Alado — folha de estilo =================
-   Organizada por seções (26.12.13): Variáveis · Base · Barra lateral · Componentes · Telas · Tema branco · Janela estreita · Movimento reduzido.
+   Organizada por seções: Variáveis · Base · Barra lateral · Componentes · Telas · Tema branco · Janela estreita · Movimento reduzido.
    Cada seletor tem uma regra só; o tema branco e a janela estreita ficam no fim, em blocos únicos. */
 
 /* ================= Variáveis (cores, raios, sombras, tipografia) ================= */
@@ -839,11 +839,6 @@ select.input option { background: #0D1219; color: #F3F4F6; }
   transition: left .4s ease;
 }
 .sr-tone-label { font-size: 12px; margin-bottom: -8px; }
-/* tom da música: maior puxa para o amarelo (alegre), menor para o azul (triste) — as mesmas pontas da régua */
-.sr-key { font-size: 14px; font-weight: 600; color: var(--text2); display: flex; align-items: center; gap: 8px; }
-.sr-key::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #5a5d66; transition: background .4s; }
-.sr-key[data-key="major"]::before { background: rgb(255, 200, 20); }
-.sr-key[data-key="minor"]::before { background: rgb(30, 90, 225); }
 .sr-swatches { display: flex; gap: 6px; }
 .sr-swatches i { flex: 1; height: 18px; border-radius: 6px; background: var(--flow-soft); transition: background .4s ease, transform .08s; }
 .sr-swatches.beat i { transform: scaleY(1.25); }
@@ -991,7 +986,7 @@ select.input option { background: #0D1219; color: #F3F4F6; }
 .lt-libcol .toolbar select.input { flex: 0 1 auto; width: auto; max-width: 180px; }
 .lt-libcol .toolbar .get-all { flex: none; white-space: nowrap; padding-left: 14px; padding-right: 14px; }
 .lt-libcol .toolbar:has(.get-all) { flex-wrap: nowrap; }
-/* cartões no formato retangular vertical (em pé), como antes da 26.12.7 — duas colunas na coluna da direita */
+/* cartões no formato retangular vertical (em pé) — duas colunas na coluna da direita */
 .lt-libcol .lib-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 .lt-libcol .lib-grid > .empty, .lt-libcol .lib-grid > [style*="grid-column"] { grid-column: 1 / -1 !important; justify-self: center !important; margin-top: 12px; }
 .lt-libcol .lib-title { font-size: 16px; }
@@ -1034,7 +1029,7 @@ select.input option { background: #0D1219; color: #F3F4F6; }
 /* Ambientação desligada: aviso discreto embaixo, sem escurecer a prévia dos LEDs apagados (ledPreview.js) */
 .stage .paused.screen-off { background: transparent; align-items: flex-end; padding-bottom: 16px; z-index: 2; cursor: default; pointer-events: none; }
 
-/* Perfis por programa (26.12.14): painel da Iluminação e a janela de escolher o programa */
+/* Perfis por programa: painel da Iluminação e a janela de escolher o programa */
 .prof-panel { min-width: 0; }
 .prof-panel .panel-head { flex-wrap: wrap; gap: 8px; }
 .prof-list { gap: 6px; }
@@ -1050,7 +1045,7 @@ select.input option { background: #0D1219; color: #F3F4F6; }
 .prof-rule { align-items: flex-start; gap: 10px; cursor: pointer; }
 .prof-rule input { margin-top: 4px; }
 
-/* Atalhos de teclado (Ajustes, 26.12.14) */
+/* Atalhos de teclado (Ajustes) */
 .sc-key { min-width: 150px; justify-content: center; font-variant-numeric: tabular-nums; }
 .sc-key.capturing { box-shadow: var(--focus); }
 .sc-status { font-size: 12px; color: var(--text3); }
@@ -1238,7 +1233,7 @@ html[data-ui="branco"] .wp-mem-tip { color: #8A5A00; }
   .hf-tip, .te-edge, .te-knob { transition: none; }
 }
 
-/* Ambientação (v2.8): prévia à esquerda, ajustes à direita. A coluna da direita não tem moldura própria: os painéis
+/* Ambientação: prévia à esquerda, ajustes à direita. A coluna da direita não tem moldura própria: os painéis
    de ajuste já têm o seu contorno. Em janelas estreitas volta a ficar um embaixo do outro. */
 .scr-page .lt-head .lt-controls { margin: 0; }
 .scr-split { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 22px; align-items: start; }
@@ -1255,7 +1250,6 @@ html[data-ui="branco"] .wp-mem-tip { color: #8A5A00; }
 .scr-split .sr-react-params { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 1100px) { .scr-split { grid-template-columns: minmax(0, 1fr); } }
 
-/* ---- v2.9 ---- */
 /* Iluminação: sem barra de rolagem visível entre a prévia e a coluna de efeitos (a rolagem continua com a roda/arrasto) */
 .lt-main, .lt-libcol { scrollbar-width: none; }
 .lt-main::-webkit-scrollbar, .lt-libcol::-webkit-scrollbar { display: none; width: 0; height: 0; }
@@ -1299,12 +1293,12 @@ html[data-ui="branco"] .wp-mem-tip { color: #8A5A00; }
   .scr-split > .lt-head, .scr-split > .scr-actions, .scr-split > .scr-left, .scr-split > .scr-right { grid-column: 1; grid-row: auto; }
   .scr-split > .scr-right { margin-top: 16px; }
 }
-/* v2.10: aviso sobre a imagem do anjo (Ambientação ligada) */
+/* aviso sobre a imagem do anjo (Ambientação ligada) */
 .stage .angel-note { position: absolute; left: 14px; right: 14px; bottom: 14px; z-index: 2; display: flex; align-items: center; gap: 8px; width: fit-content; max-width: calc(100% - 28px); padding: 8px 14px; border-radius: 14px; background: rgba(8, 10, 14, .72); color: #f2f2ee; font-size: 13px; line-height: 18px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); backdrop-filter: blur(6px); }
 .stage .angel-note .gl { width: 16px; height: 16px; flex: none; }
 .lib-card.starter .lib-title { min-height: calc(2 * 28px + 11px); align-self: stretch; } /* botões Instalar na mesma altura */
 
-/* v2.11: popup de informações de uma mídia "para instalar" (library.js → starterInfo) */
+/* popup de informações de uma mídia "para instalar" (library.js → starterInfo) */
 .starter-info { width: min(460px, 80vw); display: flex; flex-direction: column; gap: 12px; }
 .starter-info .si-frame { aspect-ratio: 16 / 10; border-radius: 16px; overflow: hidden; background: var(--bg2); display: flex; align-items: center; justify-content: center; }
 .starter-info .si-media { width: 100%; height: 100%; object-fit: cover; background: center/cover no-repeat; display: block; }
@@ -1312,9 +1306,9 @@ html[data-ui="branco"] .wp-mem-tip { color: #8A5A00; }
 .starter-info .si-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; font-size: 13px; }
 .starter-info .si-row { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--hair); }
 .starter-info .si-note { font-size: 12px; line-height: 1.45; }
-/* v2.12: popup de informações dos efeitos do Descobrir (views/discover.js → previewItem), mesma ficha das mídias */
+/* popup de informações dos efeitos do Descobrir (views/discover.js → previewItem), mesma ficha das mídias */
 .starter-info.fx-info { width: min(580px, 84vw); }
 .starter-info .si-section { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .starter-info .si-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-/* v2.12: botão Restaurar abaixo da Densidade dos pontos (views/screen.js) */
+/* botão Restaurar abaixo da Densidade dos pontos (views/screen.js) */
 .scr-reset { display: flex; justify-content: flex-end; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hair); }

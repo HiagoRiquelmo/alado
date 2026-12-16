@@ -12,7 +12,7 @@ const CreateFileW = k32.func('__stdcall', 'CreateFileW', HANDLE, ['str16', 'uint
 const DeviceIoControl = k32.func('__stdcall', 'DeviceIoControl', 'bool', [HANDLE, 'uint32', 'void *', 'uint32', 'void *', 'uint32', koffi.out(koffi.pointer('uint32')), 'void *']);
 const CloseHandle = k32.func('__stdcall', 'CloseHandle', 'bool', [HANDLE]);
 const GetLastError = k32.func('__stdcall', 'GetLastError', 'uint32', []);
-const CreateMutexW = k32.func('__stdcall', 'CreateMutexW', HANDLE, ['void *', 'bool', 'str16']);
+const CreateMutexW = k32.func('__stdcall', 'CreateMutexW', HANDLE, ['void *', 'int', 'str16']); // BOOL do Windows = int
 const WaitForSingleObject = k32.func('__stdcall', 'WaitForSingleObject', 'uint32', [HANDLE, 'uint32']);
 const ReleaseMutex = k32.func('__stdcall', 'ReleaseMutex', 'bool', [HANDLE]);
 
@@ -73,7 +73,7 @@ class PawnIO {
 
 /** Mutex global usado por firmware e outros programas para compartilhar o SMBus com segurança. */
 class SmbusMutex {
-  constructor() { this.h = CreateMutexW(null, false, 'Global\\Access_SMBUS.HTP.Method'); }
+  constructor() { this.h = CreateMutexW(null, 0, 'Global\\Access_SMBUS.HTP.Method'); }
   lock(ms = 200) {
     if (invalid(this.h)) return true;
     const r = WaitForSingleObject(this.h, ms);

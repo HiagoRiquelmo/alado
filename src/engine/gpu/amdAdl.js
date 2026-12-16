@@ -64,7 +64,7 @@ function listAdapters() {
     const adapter = buf.readInt32LE(o + OFF.index);
     out.push({
       adapter, bus, integrated: isIntegrated(a, adapter),
-      vendor: AMD_VENDOR, dev: parseInt(m[2], 16), subDevice: parseInt(m[3], 16), subVendor: parseInt(m[4], 16), pnp
+      dev: parseInt(m[2], 16), subDevice: parseInt(m[3], 16), subVendor: parseInt(m[4], 16)
     });
   }
   return out;
