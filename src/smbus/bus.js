@@ -5,7 +5,9 @@ const fs = require('fs');
 const path = require('path');
 const { PawnIO, SmbusMutex } = require('./pawnio');
 
-const PROTO = { BYTE_DATA: 2, BLOCK_DATA: 5 }; // os dois que o controlador de LED das memórias usa
+// Protocolos SMBus (mesma numeração do i2c-dev do Linux, que é a do módulo). Corsair usa BYTE_DATA e BLOCK_DATA;
+// o ENE (memórias "Aura Sync" de várias marcas) usa também BYTE (receber byte) e WORD_DATA (ponteiro de 16 bits).
+const PROTO = { BYTE: 1, BYTE_DATA: 2, WORD_DATA: 3, BLOCK_DATA: 5 };
 const WRITE = 0, READ = 1;
 
 class SmbusBus {
@@ -55,6 +57,15 @@ class SmbusBus {
   /** -1 = ninguém respondeu nesse endereço. Barramento ocupado por outro programa é erro (sobe): não é "sem memória". */
   readByteData(addr, reg) {
     return this.locked(() => { try { return Number(this.xfer(addr, READ, reg, PROTO.BYTE_DATA)[0] & 0xFFn); } catch { return -1; } });
+  }
+
+  /** SMBus receive byte (sem registrador). -1 = ninguém respondeu. É assim que o chip ENE é procurado. */
+  readByte(addr) {
+    return this.locked(() => { try { return Number(this.xfer(addr, READ, 0, PROTO.BYTE)[0] & 0xFFn); } catch { return -1; } });
+  }
+
+  writeWordData(addr, reg, word) {
+    this.locked(() => this.xfer(addr, WRITE, reg, PROTO.WORD_DATA, [word & 0xFFFF]));
   }
 
   writeByteData(addr, reg, value) {

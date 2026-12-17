@@ -11,7 +11,7 @@
   "mode.breathe": "Average color breathing",
   "mode.rainbow": "The device's own rainbow",
   "supported": "Saves to the device's memory",
-  "reason.ram": "Corsair memory: the controller has no documented way to save (iCUE's device memory mode uses a closed protocol). It keeps the effect while Alado is open.",
+  "reason.ram": "Memory: Corsair has no documented way to save (iCUE's device memory mode uses a closed protocol), and saving on the ENE chip wears out its flash. It keeps the effect while Alado is open.",
   "reason.plugin": "This device's plugin doesn't offer saving to its memory. When closing, it goes back to its own lighting.",
   "reason.other": "No saving to the device's memory.",
   "done": "{name}: saved",

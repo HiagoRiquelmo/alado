@@ -1,5 +1,5 @@
 'use strict';
-// Provedor "ram": pentes de memória Corsair pelo auxiliar SMBus do Alado (src/smbus, roda elevado).
+// Provedor "ram": pentes de memória RGB (Corsair e ENE/"Aura Sync") pelo auxiliar SMBus do Alado (src/smbus, roda elevado).
 // O motor só entrega as cores ao auxiliar por um soquete local; o SMBus em si é com ele.
 const { connectHelper } = require('../../smbus/protocol');
 const { deviceId, lineDescriptor, ledNames, sampleLeds, rateLimit, statusHolder } = require('../devices');
@@ -102,12 +102,12 @@ function create(ctx) {
     },
     publish: rt => ({
       plugin: { name: t('engine.ramPlugin'), file: '' },
-      endpoint: { product: rt.dimm.name, manufacturer: 'Corsair', location: `SMBus 0x${rt.dimm.addr.toString(16)}`, firmware: rt.dimm.firmware },
+      endpoint: { product: rt.dimm.name, manufacturer: rt.dimm.vendor || 'Corsair', location: `SMBus 0x${rt.dimm.addr.toString(16)}`, firmware: rt.dimm.firmware },
       descriptor: rt.desc
     }),
     setEnabled(rt, on) { ctx.toggle(rt, on); sent.forget(rt.id); },
     reload() { client?.send({ cmd: 'detect' }); },
-    // a controladora "Corsair DRAM" não tem gravação documentada (o modo de memória do iCUE é fechado)
+    // Corsair: sem gravação documentada (o modo de memória do iCUE é fechado). ENE: gravar gasta a flash do chip — não usado.
     hardwareSave: () => ({ supported: false, reason: 'ram' }),
     relabel() { for (const rt of mine()) rt.desc.name = nameOf(rt); },
     shutdown() { client?.close(); }

@@ -10,6 +10,10 @@ const AMD_CARDS = require('../gpu/amdCards.json').cards.map(c => ({ ...c, dev: p
 function create(ctx) {
   const { state, t } = ctx;
   let nvidia = null, amd = null, amdCtl = null, enabled = true;
+  // Nova busca da AMD mais tarde: na inicialização com o Windows o driver da AMD pode ainda não ter subido (a ADL
+  // não abre) ou o chip de LEDs ainda não responde. Antes, a placa só aparecia de novo reabrindo o app.
+  const AMD_RETRY_S = [5, 10, 20, 40, 60, 120];
+  let amdRetry = 0, amdRetryTimer = null, lastFatal = 0;
   const due = rateLimit();
   const sent = changeTracker();
   const mine = () => [...state.devices.values()].filter(rt => rt.provider === 'gpu');
@@ -44,21 +48,30 @@ function create(ctx) {
       let card = null, bus = null;
       const id = deviceId('gpu', 'amd', hex(ad.subVendor) + hex(ad.subDevice), hex(ad.dev));
       const known = amdControllers.get(id);
-      if (known) { card = known.card; bus = known.bus; } // já confirmada: nova busca não sonda o chip de novo (há sondas que escrevem)
+      if (known && !known.ctl.dead) { card = known.card; bus = known.bus; } // já confirmada: nova busca não sonda o chip de novo (há sondas que escrevem)
       else for (const c of candidates) {
         bus = amd.bus(ad.adapter);
-        // confirma o chip (assinatura/resposta) antes de qualquer escrita
-        try { if (amdCtl.FAMILIES[c.family].verify(bus, c.addr)) { card = c; break; } }
-        catch (e) { console.error(`GPU AMD ${c.name}: sonda falhou: ${e.message}`); }
+        // confirma o chip (assinatura/resposta) antes de qualquer escrita; a sonda pode devolver o que leu do chip
+        try {
+          const res = amdCtl.FAMILIES[c.family].verify(bus, c.addr);
+          if (res) { card = typeof res === 'object' ? { ...c, ...res } : c; break; }
+        } catch (e) { console.error(`GPU AMD ${c.name}: sonda falhou: ${e.message}`); }
       }
-      info.push({ name: card?.name || `AMD Radeon (${hex(ad.dev)})`, vendor: 'amd', zones: card ? amdCtl.FAMILIES[card.family].leds : 0, subsystem: `${hex(ad.subVendor)}:${hex(ad.subDevice)}`, known: candidates.length > 0 });
+      info.push({ name: card?.name || `AMD Radeon (${hex(ad.dev)})`, vendor: 'amd', zones: card ? (card.leds || amdCtl.FAMILIES[card.family].leds) : 0, subsystem: `${hex(ad.subVendor)}:${hex(ad.subDevice)}`, known: candidates.length > 0 });
       if (!card) {
-        if (candidates.length) console.error(`GPU AMD ${hex(ad.dev)} ${hex(ad.subVendor)}:${hex(ad.subDevice)}: modelo conhecido, mas o chip de LEDs não respondeu`);
+        if (candidates.length) {
+          console.error(`GPU AMD ${hex(ad.dev)} ${hex(ad.subVendor)}:${hex(ad.subDevice)}: modelo conhecido, mas o chip de LEDs não respondeu`);
+          pendingAmd = true;
+        }
         continue;
       }
       const on = ctx.isEnabled(id);
-      let ctl = known?.ctl;
-      if (!ctl) { ctl = amdCtl.controller(bus, card); amdControllers.set(id, { ctl, card, bus }); }
+      let ctl = known && !known.ctl.dead ? known.ctl : null;
+      if (!ctl) {
+        ctl = amdCtl.controller(bus, card); amdControllers.set(id, { ctl, card, bus });
+        console.log(`GPU AMD: ${card.name} (${card.family}, I2C 0x${card.addr.toString(16)}, ${ctl.leds} LED(s)${card.firmware ? `, ${card.firmware}` : ''})`);
+      }
+      ctl.onFatal(() => amdLost(card.name));
       const rt = {
         id, provider: 'gpu', vendor: 'amd', amd: { card, adapter: ad, ctl }, enabled: on, status: on ? 'running' : 'disabled', error: null, fresh: true,
         desc: lineDescriptor({ name: card.name, ledNames: amdLedNames(ctl), deviceType: 'gpu', publisher: card.name.split(' ')[0], scale: 6 })
@@ -68,13 +81,37 @@ function create(ctx) {
     }
   }
 
+  let pendingAmd = false;
   function detect() {
+    clearTimeout(amdRetryTimer); amdRetryTimer = null;
     ctx.removeProvider('gpu');
     sent.forget();
     const info = [];
-    if (enabled) { detectNvidia(info); detectAmd(info); }
+    pendingAmd = false;
+    if (enabled) {
+      detectNvidia(info); detectAmd(info);
+      if (amd && amd.status() === 'create') pendingAmd = true; // driver AMD instalado, mas a ADL ainda não abriu
+    }
     ctx.send('gpus', info);
     ctx.pushDevices();
+    if (pendingAmd && amdRetry < AMD_RETRY_S.length) {
+      const s = AMD_RETRY_S[amdRetry++];
+      console.log(`GPU AMD: nova busca em ${s} s (driver ainda subindo ou chip de LEDs sem resposta)`);
+      amdRetryTimer = setTimeout(detect, s * 1000);
+    } else if (!pendingAmd) amdRetry = 0;
+  }
+
+  /** Controlador parou de responder de vez: contexto novo da ADL e nova busca (no máximo a cada 30 s). */
+  function amdLost(name) {
+    const now = Date.now();
+    console.error(`GPU AMD ${name}: sem resposta do I2C; reabrindo a ADL`);
+    if (now - lastFatal < 30000) return;
+    lastFatal = now;
+    amdControllers.clear();
+    try { amd?.reset(); } catch {}
+    amdRetry = 0;
+    clearTimeout(amdRetryTimer);
+    amdRetryTimer = setTimeout(detect, 2000);
   }
 
   const writeNvidia = (rt, colors, opts) => {
@@ -94,6 +131,7 @@ function create(ctx) {
       if (!due(now)) return;
       for (const rt of mine()) {
         if (rt.status !== 'running' || !rt.fresh) continue; // só com quadro novo (ou reenvio de 1 s, que changed descarta)
+        if (rt.vendor === 'amd') rt.amd.ctl.keepAlive(); // reenvio periódico mesmo com a cor parada (o chip pode ter reiniciado)
         rt.fresh = false;
         const colors = sampleLeds(state.frames[rt.id]?.device, rt.desc.ledPositions);
         if (!colors.length || !sent.changed(rt.id, colors)) continue;

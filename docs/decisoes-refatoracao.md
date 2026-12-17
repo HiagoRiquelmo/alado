@@ -763,3 +763,32 @@ Cada lote passou por um juiz independente; o que ele apontou foi corrigido no lo
   tirado e recolocado na mesma porta); quando a escrita volta depois de falhar, o plugin inicializa de novo, sem
   Shutdown; dispositivo em erro é tentado de novo sozinho até 6 vezes, cada vez mais espaçado.
 - **Ambientação → Som:** saiu a linha do tom, BPM e momento da música. O motor continua usando o tom na emoção.
+
+# Memórias ENE e placas AMD na 2.17.0
+
+Origem: o primeiro PC de fora (ASUS TUF B550M-Plus, RX 7600 8 GB, 2×8 GB Asgard DDR4 3200) — o OpenRGB controlava
+tudo e o Alado não: memória sem cor nenhuma, placa de vídeo mudou no começo e depois parou.
+
+- **Memórias ENE ("compatíveis com Aura Sync")** — `src/common/ene.js` (protocolo) e `src/smbus/eneDram.js` (pentes).
+  O motor de RAM só conhecia o protocolo da Corsair; Asgard, ASUS, G.Skill, TeamGroup, Geil e outras usam o chip ENE.
+  Mesmo caminho do OpenRGB: todos os pentes nascem em 0x77; cada um recebe um endereço livre (0x70–0x77, 0x4F, 0x66,
+  0x67, 0x39–0x3D) pelo slot, depois assinatura (0xA0..0xAF = 0..15), versão do firmware (0x1000) e tabela de
+  configuração (0x1C00) dizem quantos LEDs e onde ficam as cores. Modo direto (0x8020 + aplicar 0x80A0), nada gravado
+  na flash. Travas a mais que o OpenRGB: só troca endereço se o que responde em 0x77 for ENE; em 0x4F (onde fica o
+  Aura de placas-mãe ASUS antigas) só aceita chip com canal de memória. O SMBus ganhou os protocolos BYTE e WORD_DATA.
+  Cores vão em blocos de 3 bytes e só os blocos que mudaram.
+- **Gigabyte RGB Fusion2 (RX 7600 GAMING OC e as outras 24 Radeon Gigabyte)**: o chip só aplica a cor que vem depois
+  do pacote de modo (0x88). O Alado mandava o modo só no primeiro quadro; o OpenRGB manda modo + cor em toda
+  atualização. Agora igual ao OpenRGB (por zona que mudou).
+- **Controlador AMD mais resistente** (`amdControllers.js`): falha de escrita refaz o init e reenvia a cor mais nova;
+  reenvio completo a cada 3 s mesmo com a cor parada (chip que reiniciou volta sozinho); 10 falhas seguidas = contexto
+  novo da ADL e nova busca (no máximo a cada 30 s).
+- **ADL na inicialização com o Windows** (`amdAdl.js`): falha ao abrir a ADL não fica mais gravada até fechar o app;
+  o provedor tenta de novo em 5, 10, 20, 40, 60 e 120 s se o driver da AMD existe mas não abriu, ou se a placa é
+  conhecida e o chip ainda não respondeu. `reset()` só abandona o contexto antigo: `ADL2_Main_Control_Destroy`
+  derrubou o processo nos testes.
+- **Mais placas na lista** (`amdCards.json`, 100 → 128): 26 Radeon ASUS TUF/ROG STRIX com ENE (RX 6000/7000/9000,
+  família `ene`, LEDs lidos do chip), Gigabyte RX 6800 GAMING OC e PowerColor Red Devil RX 7800 XT.
+- Sem o hardware aqui: validado com um chip ENE simulado (`test/ene.test.js`). Para conferir num PC de usuário:
+  `%APPDATA%\Alado\logs\memoria.log` mostra "slot N → 0x7?" e "Memória encontrada em 0x7?: ENE …"; o
+  `alado.log` mostra "[engine] GPU AMD: <placa> (<família>, I2C 0x.., N LED(s))" e as novas buscas da AMD.

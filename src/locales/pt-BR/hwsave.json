@@ -11,7 +11,7 @@
   "mode.breathe": "Cor média respirando",
   "mode.rainbow": "Arco-íris do próprio dispositivo",
   "supported": "Grava na memória do dispositivo",
-  "reason.ram": "Memória Corsair: a controladora não tem gravação documentada (o modo de memória do iCUE usa um protocolo fechado). Fica com o efeito enquanto o Alado está aberto.",
+  "reason.ram": "Memórias: a Corsair não tem gravação documentada (o modo de memória do iCUE usa um protocolo fechado) e gravar no chip ENE gasta a memória flash dele. Ficam com o efeito enquanto o Alado está aberto.",
   "reason.plugin": "O plugin deste dispositivo não oferece gravação na memória dele. Ao fechar, ele volta à iluminação própria.",
   "reason.other": "Sem gravação na memória do dispositivo.",
   "done": "{name}: gravado",

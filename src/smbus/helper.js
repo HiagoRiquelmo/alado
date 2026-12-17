@@ -7,7 +7,21 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { SmbusBus } = require('./bus');
-const dram = require('./corsairDram');
+const corsair = require('./corsairDram');
+const eneDram = require('./eneDram');
+
+// Cada marca de controlador de memória: Corsair (protocolo próprio) e ENE ("Aura Sync": ASUS, Asgard, G.Skill, TeamGroup…)
+const dram = {
+  detect(bus, log) {
+    const found = corsair.detect(bus, log).map(d => ({ ...d, kind: 'corsair', vendor: 'Corsair' }));
+    let ene = [];
+    try { ene = eneDram.detect(bus, log, new Set(found.map(d => d.addr))); }
+    catch (e) { log('Memória ENE: ' + e.message); } // falha na busca ENE não derruba as Corsair já achadas
+    if (!found.length && !ene.length) log('Nenhuma memória RGB compatível encontrada (Corsair ou ENE/Aura Sync)');
+    return [...found, ...ene];
+  },
+  setColors: (bus, dimm, rgb) => (dimm.kind === 'ene' ? eneDram.setColors(bus, dimm, rgb) : corsair.setColors(bus, dimm, rgb))
+};
 const { taskName, helperPaths } = require('./protocol');
 const { schtasks } = require('../common/winsys');
 const { createI18n, langFromConfig } = require('../common/i18n');
@@ -89,7 +103,7 @@ function runHelper({ dataDir, exe, taskArgs, register, installDriver: setup }) {
     let authed = false;
     let buf = '';
     const reply = obj => { try { sock.write(JSON.stringify(obj) + '\n'); } catch {} };
-    const hello = () => reply({ type: 'hello', bus: bus.kind, error: busError, dimms: dimms.map(({ addr, name, leds, firmware, pid }) => ({ addr, name, leds, firmware, pid })) });
+    const hello = () => reply({ type: 'hello', bus: bus.kind, error: busError, dimms: dimms.map(({ addr, name, leds, firmware, pid, kind, vendor }) => ({ addr, name, leds, firmware, pid, kind, vendor })) });
     const authTimer = setTimeout(() => { if (!authed) sock.destroy(); }, 3000);
     sock.on('data', d => {
       buf += d.toString('utf8');

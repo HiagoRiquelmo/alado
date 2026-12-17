@@ -11,7 +11,7 @@
   "mode.breathe": "Color medio respirando",
   "mode.rainbow": "Arcoíris propio del dispositivo",
   "supported": "Guarda en la memoria del dispositivo",
-  "reason.ram": "Memoria Corsair: la controladora no tiene una forma documentada de guardar (el modo de memoria de iCUE usa un protocolo cerrado). Mantiene el efecto mientras Alado está abierto.",
+  "reason.ram": "Memorias: Corsair no tiene una forma documentada de guardar (el modo de memoria de iCUE usa un protocolo cerrado) y guardar en el chip ENE desgasta su memoria flash. Mantienen el efecto mientras Alado está abierto.",
   "reason.plugin": "El plugin de este dispositivo no ofrece guardar en su memoria. Al cerrar, vuelve a su propia iluminación.",
   "reason.other": "Sin guardado en la memoria del dispositivo.",
   "done": "{name}: guardado",

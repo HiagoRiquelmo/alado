@@ -15,17 +15,24 @@ const OFF = { index: 4, bus: 264, vendor: 276, pnp: 1312 };
 const AMD_VENDOR = 0x1002;
 const ASIC_INTEGRATED = 1 << 1;   // ADL_ASIC_INTEGRATED (adl_defines.h): vídeo do processador, não é placa
 
-let api = null;
+// api: null = ainda não tentou · false = falhou · objeto = pronto.
+// Falha NÃO é para sempre: com o Alado iniciando junto com o Windows, o driver da AMD às vezes ainda não subiu e
+// ADL2_Main_Control_Create falha. Antes isso ficava gravado até fechar o app (a placa nunca mais aparecia).
+let api = null, failedAt = 0, reason = 'none';
+const RETRY_MS = 10000;
+let lib = null, AllocCb = null, alloc = null, I2C = null;
 function load() {
-  if (api !== null) return api;
+  if (api) return api;
+  if (api === false && Date.now() - failedAt < RETRY_MS) return api;
   try {
-    const lib = koffi.load('atiadlxx.dll');
+    lib = lib || koffi.load('atiadlxx.dll');
     const crt = koffi.load('msvcrt.dll');
     const malloc = crt.func('void *malloc(size_t size)');
     // a ADL pede memória por este retorno (ADL_MAIN_MALLOC_CALLBACK); fica registrado enquanto o processo vive
-    const AllocCb = koffi.proto('void *__stdcall HfAdlAlloc(int size)');
-    const alloc = koffi.register(size => malloc(size), koffi.pointer(AllocCb));
-    const I2C = koffi.struct('HfADLI2C', {
+    // (tipos do koffi só podem ser declarados uma vez por processo: guardados para as novas tentativas)
+    AllocCb = AllocCb || koffi.proto('void *__stdcall HfAdlAlloc(int size)');
+    alloc = alloc || koffi.register(size => malloc(size), koffi.pointer(AllocCb));
+    I2C = I2C || koffi.struct('HfADLI2C', {
       iSize: 'int', iLine: 'int', iAddress: 'int', iOffset: 'int', iAction: 'int', iSpeed: 'int', iDataSize: 'int', pcData: 'uint8_t *'
     });
     const f = {
@@ -37,10 +44,27 @@ function load() {
     // opcional (drivers antigos podem não ter): sem ela, tudo conta como placa dedicada
     try { f.asic = lib.func('int __stdcall ADL2_Adapter_ASICFamilyType_Get(void *ctx, int adapter, _Out_ int *types, _Out_ int *valids)'); } catch {}
     const ctx = [null];
-    if (f.create(alloc, 1, ctx) !== ADL_OK || !ctx[0]) { api = false; return api; }
+    if (f.create(alloc, 1, ctx) !== ADL_OK || !ctx[0]) { api = false; failedAt = Date.now(); reason = 'create'; return api; }
     api = { ...f, ctx: ctx[0], I2C };
-  } catch { api = false; } // sem driver da AMD
+    reason = 'ok';
+  } catch {
+    api = false; failedAt = Date.now();
+    reason = lib ? 'create' : 'nodll'; // sem a DLL = PC sem driver da AMD (não adianta tentar de novo)
+  }
   return api;
+}
+
+/** 'ok' | 'nodll' (sem driver AMD) | 'create' (driver presente, mas não respondeu: tentar de novo) | 'none' */
+const status = () => reason;
+
+/**
+ * Abandona o contexto da ADL. Depois de o driver reiniciar (atualização, TDR, volta da suspensão) o contexto
+ * antigo para de responder; a próxima chamada cria outro. O antigo NÃO é destruído: ADL2_Main_Control_Destroy num
+ * contexto de driver que reiniciou derrubou o processo nos testes, e um contexto parado custa quase nada
+ * (isto acontece no máximo a cada 30 s, e só depois de falhas seguidas).
+ */
+function reset() {
+  api = null; failedAt = 0;
 }
 
 /** Placas AMD (uma por barramento PCI) com os IDs lidos do PNP do Windows: PCI\VEN_1002&DEV_73BF&SUBSYS_E4391DA2 */
@@ -82,9 +106,10 @@ function isIntegrated(a, adapter) {
  * documentados). Todas devolvem -1 em erro (ninguém respondeu no endereço, driver recusou).
  */
 function bus(adapter) {
-  const a = load();
-  // pcData em memória nativa (o driver escreve nela na leitura); copiada de/para o Buffer de quem chamou
+  // pcData em memória nativa (o driver escreve nela na leitura); copiada de/para o Buffer de quem chamou.
+  // load() a cada transferência (já pronto = custo zero): depois de um reset() já usa o contexto novo.
   const xfer = (addr, action, offset, data) => {
+    const a = load();
     if (!a) return -1;
     const type = koffi.array('uint8_t', data.length);
     const mem = koffi.alloc('uint8_t', data.length);
@@ -103,10 +128,16 @@ function bus(adapter) {
     /** Escreve bytes no registrador reg (o registrador vai como primeiro byte). */
     writeBlock(addr, reg, bytes) { return xfer(addr, ACTION_WRITE, 0, Buffer.from([reg, ...bytes])); },
     writeByteData(addr, reg, val) { return this.writeBlock(addr, reg, [val]); },
+    /** SMBus receive byte: pela ADL é a leitura do registrador 0 (igual ao OpenRGB). */
+    readByte(addr) { return this.readByteData(addr, 0x00); },
+    /** SMBus word: registrador e os dois bytes, o baixo primeiro. */
+    writeWordData(addr, reg, word) { return this.writeBlock(addr, reg, [word & 0xFF, (word >> 8) & 0xFF]); },
+    /** SMBus block: registrador, tamanho e os bytes. */
+    writeBlockData(addr, reg, bytes) { return this.writeBlock(addr, reg, [bytes.length, ...bytes]); },
     /** I2C puro, sem registrador (Gigabyte). */
     rawWrite(addr, bytes) { return xfer(addr, ACTION_WRITE, 0, Buffer.from(bytes)); },
     rawRead(addr, n) { const b = Buffer.alloc(n); return xfer(addr, ACTION_READ, 0, b) === 0 ? b : null; }
   };
 }
 
-module.exports = { load, listAdapters, bus };
+module.exports = { load, status, reset, listAdapters, bus };
