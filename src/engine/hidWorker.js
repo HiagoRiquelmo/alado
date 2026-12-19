@@ -7,10 +7,18 @@
 //   O motor espera por ele antes de qualquer escrita síncrona (desligar, ajustes), para a ordem não se inverter.
 const { parentPort, workerData } = require('worker_threads');
 const HID = require('node-hid');
+const { sleepSync } = require('../common/sleepSync');
 
 const busy = new Int32Array(workerData.busy);
 const handles = new Map();
 const handle = path => { let h = handles.get(path); if (!h) { h = new HID.HID(path); handles.set(path, h); } return h; };
+
+/** Uma operação do quadro: escrita comum (bytes), relatório "feature" ({ feature }) ou pausa em ms ({ wait }). */
+function run1(dev, op) {
+  if (op.wait) sleepSync(op.wait);
+  else if (op.feature) dev.sendFeatureReport(Buffer.from(op.feature));
+  else dev.write(op);
+}
 
 let pending = null, scheduled = false;
 
@@ -19,7 +27,7 @@ function run() {
   while (pending) {
     const b = pending; pending = null;
     let error = null;
-    try { const dev = handle(b.path); for (const buf of b.bufs) dev.write(buf); }
+    try { const dev = handle(b.path); for (const op of b.bufs) run1(dev, op); }
     catch (e) { error = e.message; handles.get(b.path)?.close?.(); handles.delete(b.path); } // reabre no próximo
     parentPort.postMessage({ type: 'done', error });
   }

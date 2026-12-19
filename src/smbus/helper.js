@@ -1,6 +1,6 @@
 'use strict';
-// Processo auxiliar do Alado para RGB de memória (roda com privilégio de administrador).
-// Expõe um pipe local com operações RESTRITAS: detectar memórias e enviar cores para as já detectadas.
+// Processo auxiliar do Alado para o RGB que fica no SMBus: memórias e placas-mãe ASRock (roda como administrador).
+// Expõe um pipe local com operações RESTRITAS: detectar esses aparelhos e enviar cores para os já detectados.
 // Não há comando genérico de leitura/escrita no SMBus.
 const net = require('net');
 const fs = require('fs');
@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const { SmbusBus } = require('./bus');
 const corsair = require('./corsairDram');
 const eneDram = require('./eneDram');
+const asrock = require('./asrockBoard');
 
 // Cada marca de controlador de memória: Corsair (protocolo próprio) e ENE ("Aura Sync": ASUS, Asgard, G.Skill, TeamGroup…)
 const dram = {
@@ -20,10 +21,10 @@ const dram = {
     if (!found.length && !ene.length) log('Nenhuma memória RGB compatível encontrada (Corsair ou ENE/Aura Sync)');
     return [...found, ...ene];
   },
-  setColors: (bus, dimm, rgb) => (dimm.kind === 'ene' ? eneDram.setColors(bus, dimm, rgb) : corsair.setColors(bus, dimm, rgb))
+  setColors: (bus, dimm, rgb) => (dimm.kind === 'asrock' ? asrock.setColors(dimm, rgb) : dimm.kind === 'ene' ? eneDram.setColors(bus, dimm, rgb) : corsair.setColors(bus, dimm, rgb))
 };
 const { taskName, helperPaths } = require('./protocol');
-const { schtasks } = require('../common/winsys');
+const { schtasks, regValue } = require('../common/winsys');
 const { createI18n, langFromConfig } = require('../common/i18n');
 
 // Sem ninguém conectado o auxiliar sai: logo depois que o Alado fecha (elevado, ele prenderia o Alado.exe e o instalador
@@ -71,7 +72,31 @@ function installDriver(setup, log) {
   } catch (e) { log('Driver PawnIO: ' + e.message); return false; }
 }
 
-function runHelper({ dataDir, exe, taskArgs, register, installDriver: setup }) {
+/** Fabricante e modelo da placa-mãe, do SMBIOS que o Windows guarda no registro. */
+async function readBoard() {
+  const key = 'HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS';
+  const [manufacturer, product] = await Promise.all([regValue(key, 'BaseBoardManufacturer'), regValue(key, 'BaseBoardProduct')]);
+  return { manufacturer: manufacturer || '', product: product || '' };
+}
+
+/**
+ * Controlador de iluminação da placa-mãe (hoje, ASRock). Nas AMD ele costuma estar no barramento auxiliar do chipset;
+ * openAux(): abre esse barramento (uma vez só) ou devolve null. Falha aqui nunca atrapalha as memórias.
+ */
+function detectBoard(main, openAux, board, log) {
+  if (!asrock.isAsrock(board.manufacturer)) return [];
+  for (const open of [openAux, () => main]) {
+    try {
+      const bus = open();
+      const found = bus && asrock.detect(bus, board, log);
+      if (found) return [found];
+    } catch (e) { log('Placa ASRock: ' + e.message); }
+  }
+  log(`Placa ASRock ${board.product}: nenhum controlador Polychrome respondeu no SMBus`);
+  return [];
+}
+
+async function runHelper({ dataDir, exe, taskArgs, register, installDriver: setup }) {
   const { modulesDir, logFile, connFile } = helperPaths(dataDir);
   const token = crypto.randomBytes(24).toString('hex');
   const log = msg => { try { fs.appendFileSync(logFile, `[${new Date().toISOString()}] ${msg}\n`); } catch {} };
@@ -84,12 +109,25 @@ function runHelper({ dataDir, exe, taskArgs, register, installDriver: setup }) {
   // o erro vai para a interface no idioma escolhido no app (lido do config.json)
   const errorText = e => (e.i18n ? createI18n(langFromConfig(dataDir)).t(e.i18n.key, e.i18n.vars) : e.message);
   const bus = new SmbusBus();
+  const board = await readBoard();
+  let aux; // undefined = ainda não tentou · null = este chipset não tem (ou não abriu)
+  const openAux = () => {
+    if (aux !== undefined) return aux;
+    aux = null;
+    if (bus.kind !== 'PIIX4') return aux;
+    const b = new SmbusBus();
+    try { b.open(modulesDir, 1); aux = b; log('SMBus auxiliar aberto'); }
+    catch (e) { b.close(); log('SMBus auxiliar: ' + e.message); }
+    return aux;
+  };
+  // memórias e, nas ASRock, a placa-mãe: a lista que vai ao app (campo "dimms", nome mantido do protocolo)
+  const detectAll = () => [...dram.detect(bus, log), ...detectBoard(bus, openAux, board, log)];
   let dimms = [];
   let busError = null;
   try {
     const kind = bus.open(modulesDir);
     log(`SMBus aberto (${kind})`);
-    dimms = dram.detect(bus, log);
+    dimms = detectAll();
   } catch (e) {
     busError = errorText(e);
     log('Erro: ' + e.message);
@@ -103,7 +141,7 @@ function runHelper({ dataDir, exe, taskArgs, register, installDriver: setup }) {
     let authed = false;
     let buf = '';
     const reply = obj => { try { sock.write(JSON.stringify(obj) + '\n'); } catch {} };
-    const hello = () => reply({ type: 'hello', bus: bus.kind, error: busError, dimms: dimms.map(({ addr, name, leds, firmware, pid, kind, vendor }) => ({ addr, name, leds, firmware, pid, kind, vendor })) });
+    const hello = () => reply({ type: 'hello', bus: bus.kind, error: busError, dimms: dimms.map(({ addr, name, leds, firmware, pid, kind, vendor, zones }) => ({ addr, name, leds, firmware, pid, kind, vendor, zones })) });
     const authTimer = setTimeout(() => { if (!authed) sock.destroy(); }, 3000);
     sock.on('data', d => {
       buf += d.toString('utf8');
@@ -132,7 +170,7 @@ function runHelper({ dataDir, exe, taskArgs, register, installDriver: setup }) {
           latest.set(dimm, msg.rgb.slice(0, dimm.leds * 3).map(v => Math.max(0, Math.min(255, v | 0))));
         } else if (msg.cmd === 'detect') {
           write();
-          if (bus.dev) { try { dimms = dram.detect(bus, log); busError = null; } catch (e) { busError = errorText(e); log('Erro: ' + e.message); } }
+          if (bus.dev) { try { dimms = detectAll(); busError = null; } catch (e) { busError = errorText(e); log('Erro: ' + e.message); } }
           hello();
         }
       }
@@ -151,4 +189,4 @@ function runHelper({ dataDir, exe, taskArgs, register, installDriver: setup }) {
   armIdle(IDLE_EXIT_MS);
 }
 
-module.exports = { runHelper };
+module.exports = { runHelper, detectBoard };

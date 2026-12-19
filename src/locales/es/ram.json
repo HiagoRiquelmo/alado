@@ -20,5 +20,14 @@
   "driverOpen": "Error al abrir PawnIO (error {code})",
   "moduleRefused": "El controlador rechazó el módulo (error {code})",
   "dimmName": "{name} · módulo {n}",
-  "busBusy": "El bus de la memoria está ocupado por otro programa (cierra iCUE, SignalRGB u OpenRGB y haz clic en Buscar de nuevo)."
+  "busBusy": "El bus de la memoria está ocupado por otro programa (cierra iCUE, SignalRGB u OpenRGB y haz clic en Buscar de nuevo).",
+  "zone.header1": "Conector RGB 1",
+  "zone.header2": "Conector RGB 2",
+  "zone.argb": "Conector ARGB",
+  "zone.chipset": "LED del chipset",
+  "zone.io": "LED de la cubierta trasera",
+  "zone.audio": "LED del audio",
+  "zone.board": "LED de la placa",
+  "headerOrder": "Orden de color de los conectores RGB",
+  "argbOrder": "Orden de color del conector ARGB"
 }

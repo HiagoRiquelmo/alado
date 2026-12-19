@@ -49,5 +49,13 @@
   "screen.biasEnergy": "Calibrate Calm ↔ Anger",
   "screen.biasEnergy.hint": "Pulls the reading toward calm (−) or anger (+).",
   "screen.pulseIntensity": "Pulse intensity",
-  "screen.pulseIntensity.hint": "Strength of each beat. Higher means a stronger peak."
+  "screen.pulseIntensity.hint": "Strength of each beat. Higher means a stronger peak.",
+  "msi.LightingMode": "Color source",
+  "msi.LightingMode.hint": "Effect: follows the active effect. Fixed: uses the color below.",
+  "msi.LightingMode.Efeito": "Effect",
+  "msi.LightingMode.Fixa": "Fixed",
+  "msi.fixedColor": "Fixed color",
+  "msi.boardOrder": "Board LED color order",
+  "msi.headerOrder": "RGB (JRGB) header color order",
+  "msi.argbOrder": "ARGB (JRAINBOW/JARGB) header color order"
 }

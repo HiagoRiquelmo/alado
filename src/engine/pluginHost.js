@@ -176,7 +176,7 @@ class PluginInstance {
       getLastReadSize() { return self.lastReadSize; },
       flush() { for (let i = 0; i < 64; i++) { const r = self.io.read(0, 0); if (!r || !r.length) break; } self.lastReadSize = 0; },
       clearReadBuffer() { api.flush(); },
-      pause(ms) { sleepSync(Number(ms) || 0); },
+      pause(ms) { const n = Number(ms) || 0; if (self.io.pause) self.io.pause(n); else sleepSync(n); },
       set_endpoint(iface, usage, usagePage, collection) {
         const ok = self.io.setEndpoint?.({ interface: iface, usage, usage_page: usagePage, collection });
         if (!ok) self.log('warning', `set_endpoint(${iface}, ${usage}, ${usagePage}) não encontrado`);

@@ -18,5 +18,6 @@
   "failed": "{name}: {error}",
   "pickOne": "Elige al menos un dispositivo",
   "warning": "Guardar reemplaza lo que había en el dispositivo. En la placa ASUS, \"Al cerrar la aplicación\" pasa a ser \"Guardado en el dispositivo\".",
-  "storeButton": "Guardar"
+  "storeButton": "Guardar",
+  "reason.board": "Alado no graba en la memoria de esta placa base. Sigue el efecto mientras Alado está abierto."
 }

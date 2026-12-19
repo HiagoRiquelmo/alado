@@ -18,5 +18,6 @@
   "failed": "{name}: {error}",
   "pickOne": "Escolha pelo menos um dispositivo",
   "warning": "A gravação substitui o que estava salvo no dispositivo. Para a placa ASUS, \"Ao fechar o app\" passa a ser \"Gravado no dispositivo\".",
-  "storeButton": "Gravar"
+  "storeButton": "Gravar",
+  "reason.board": "O Alado não grava na memória desta placa-mãe. Ela segue o efeito enquanto o Alado está aberto."
 }

@@ -20,7 +20,7 @@ export function buildItems() {
     const hasChildren = d.subdevices.length > 0 || d.channels.length > 0;
     if (d.ledPositions.length > 0 || !hasChildren) {
       items.push({
-        key: dev.id, kind: 'device', deviceId: dev.id, name: baseName, snake: dev.provider === 'ram',
+        key: dev.id, kind: 'device', deviceId: dev.id, name: baseName, snake: d.deviceType === 'ram',
         w: d.size[0], h: d.size[1], leds: d.ledPositions,
         ledNames: d.ledNames, defaultPosition: d.defaultPosition, defaultScale: d.defaultScale
       });

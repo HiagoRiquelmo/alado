@@ -42,7 +42,8 @@ function groupEndpoints(endpoints) {
 
 function candidatesFor(catalog, eps) {
   const vid = eps[0].vendor_id, pid = eps[0].product_id;
-  return catalog.filter(m => m.type === 'hid' && Number(m.vendorId) === vid && m.productIds.map(Number).includes(pid));
+  // VendorId() pode devolver uma lista: a MSI usa dois números de fabricante
+  return catalog.filter(m => m.type === 'hid' && [m.vendorId].flat().map(Number).includes(vid) && m.productIds.map(Number).includes(pid));
 }
 
 /** Interface que o plugin aceita (export Validate) ou a primeira; null se nenhuma servir. */

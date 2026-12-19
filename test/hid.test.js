@@ -87,3 +87,36 @@ test('dispositivo que falhou ao abrir é tentado de novo sozinho', t => {
   assert.equal(rt.status, 'running');
   assert.equal(rt.error, null);
 });
+
+test('relatórios "feature" e pausas do Render saem pela thread do dispositivo, na ordem', async t => {
+  const { PluginInstance } = require('../src/engine/pluginHost');
+  assert.ok(PluginInstance);
+  // a thread de verdade, com um node-hid falso dentro dela
+  const { Worker } = require('worker_threads');
+  const busy = new Int32Array(new SharedArrayBuffer(4));
+  const code = `const M = require('module'), real = M._load, { parentPort } = require('worker_threads');
+    class HID { write(b) { parentPort.postMessage({ type: 'w', b: [...b] }); } sendFeatureReport(b) { if (!Buffer.isBuffer(b)) throw new Error('tipo'); parentPort.postMessage({ type: 'f', b: [...b] }); } close() {} }
+    M._load = function (n, ...r) { return n === 'node-hid' ? { HID } : real.call(this, n, ...r); };
+    require(${JSON.stringify(path.join(__dirname, '..', 'src', 'engine', 'hidWorker.js'))});`;
+  const w = new Worker(code, { eval: true, workerData: { busy: busy.buffer } });
+  t.after(() => w.terminate());
+  const got = [];
+  await new Promise((resolve, reject) => {
+    w.on('error', reject);
+    w.on('message', m => { got.push(m); if (m.type === 'done') resolve(); });
+    Atomics.store(busy, 0, 1);
+    w.postMessage({ type: 'batch', path: 'x', bufs: [{ feature: Buffer.from([0x53, 1]) }, { wait: 5 }, Buffer.from([1, 2])] });
+  });
+  assert.deepEqual(got, [{ type: 'f', b: [0x53, 1] }, { type: 'w', b: [1, 2] }, { type: 'done', error: null }]);
+});
+
+test('Render com send_report: nada é escrito na thread do motor', t => {
+  const s = setup(t);
+  const rt = s.start();
+  const inst = rt.inst, sent = [];
+  s.workers[0].postMessage = m => sent.push(m);
+  inst.call = fn => { if (fn === 'Render') { inst.io.sendFeature(Buffer.from([0x52])); inst.io.pause(13); inst.io.sendFeature(Buffer.from([0x53])); } };
+  rt.fresh = true; s.p.render(1000);
+  assert.deepEqual(sent[0].bufs.map(o => (o.wait ? o.wait : [...o.feature])), [[0x52], 13, [0x53]]);
+  assert.deepEqual(s.opened[0].writes, [1]);
+});

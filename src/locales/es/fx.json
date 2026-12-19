@@ -49,5 +49,13 @@
   "screen.biasEnergy": "Calibrar Calma ↔ Rabia",
   "screen.biasEnergy.hint": "Lleva la lectura hacia la calma (−) o la rabia (+).",
   "screen.pulseIntensity": "Intensidad del pulso",
-  "screen.pulseIntensity.hint": "Fuerza de cada golpe. Más alto, pico más fuerte."
+  "screen.pulseIntensity.hint": "Fuerza de cada golpe. Más alto, pico más fuerte.",
+  "msi.LightingMode": "Origen del color",
+  "msi.LightingMode.hint": "Efecto: sigue el efecto activo. Fijo: usa el color de abajo.",
+  "msi.LightingMode.Efeito": "Efecto",
+  "msi.LightingMode.Fixa": "Fijo",
+  "msi.fixedColor": "Color fijo",
+  "msi.boardOrder": "Orden de color de los LEDs de la placa",
+  "msi.headerOrder": "Orden de color de los conectores RGB (JRGB)",
+  "msi.argbOrder": "Orden de color de los conectores ARGB (JRAINBOW/JARGB)"
 }

@@ -311,7 +311,7 @@ async function loadSystemInfo() {
 }
 
 // outros programas de RGB abertos (disputariam os mesmos dispositivos), com o nome como o Windows mostra
-const CONFLICTS = { signalrgb: 'SignalRgb', icue: 'iCUE', lightingservice: 'LightingService', armourycrate: 'ArmouryCrate', openrgb: 'OpenRGB' };
+const CONFLICTS = { signalrgb: 'SignalRgb', icue: 'iCUE', lightingservice: 'LightingService', armourycrate: 'ArmouryCrate', openrgb: 'OpenRGB', ledkeeper2: 'MSI Mystic Light', asrpolychromergb: 'ASRock Polychrome' };
 async function conflictingApps() {
   if (process.platform !== 'win32') return [];
   const running = await processNames();

@@ -6,6 +6,8 @@ const { PluginInstance, probePlugin, nullIo } = require('../pluginHost');
 const { walkPlugins, enumerateHid, enumerateHidAsync, groupEndpoints, candidatesFor, chooseEndpoint } = require('../discovery');
 const { safeId } = require('../devices');
 
+const { sleepSync } = require('../../common/sleepSync');
+
 let HID = null;
 try { HID = require('node-hid'); } catch { /* sem node-hid: o catálogo avisa (hidAvailable: false) */ }
 
@@ -47,6 +49,15 @@ function makeHidIo(endpointList, initial, log, onDone, onBack) {
     drain();
     try { const r = fn(); failures = 0; return r; } catch (e) { fail(e.message); return fallback; }
   };
+  // o plugin vai ler no meio do Render: o que ele já mandou (a pergunta) precisa sair antes, na hora
+  const flushFeatures = () => {
+    if (!batch?.some(op => op.feature)) return;
+    const ops = batch; batch = [];
+    for (const op of ops) {
+      if (op.wait) sleepSync(op.wait);
+      else guard(() => (op.feature ? current.sendFeatureReport(op.feature) : current.write(op)), -1);
+    }
+  };
   return {
     get failures() { return failures; },
     /** Há thread de escrita (pode morrer no meio do caminho: aí o dispositivo volta ao ritmo do plugin). */
@@ -67,9 +78,14 @@ function makeHidIo(endpointList, initial, log, onDone, onBack) {
       if (batch) { batch.push(Buffer.from(buf)); return buf.length; }
       return guard(() => current.write(buf), -1);
     },
-    read: (_len, timeout) => guard(() => current.readTimeout(Math.max(0, timeout | 0)), null),
-    sendFeature: buf => guard(() => current.sendFeatureReport(buf), -1),
-    getFeature: (id, len) => guard(() => current.getFeatureReport(id, len), null),
+    read: (_len, timeout) => { flushFeatures(); return guard(() => current.readTimeout(Math.max(0, timeout | 0)), null); },
+    sendFeature: buf => {
+      if (batch) { batch.push({ feature: Buffer.from(buf) }); return buf.length; }
+      return guard(() => current.sendFeatureReport(buf), -1);
+    },
+    getFeature: (id, len) => { flushFeatures(); return guard(() => current.getFeatureReport(id, len), null); },
+    /** Pausa entre relatórios: dentro do Render() quem espera é a thread do dispositivo, não o motor. */
+    pause: ms => { if (batch?.some(op => op.feature)) batch.push({ wait: ms }); else sleepSync(ms); },
     setEndpoint(q) {
       const ep = endpointList.find(e => e.interface === q.interface &&
         (q.usage === undefined || e.usage === q.usage) && (q.usage_page === undefined || e.usage_page === q.usage_page));
@@ -309,7 +325,7 @@ function create(ctx) {
     },
     reload(rt) { rt.tries = 0; stop(rt, { close: true }); rt.inst = null; start(rt); ctx.log(rt, 'info', 'Plugin recarregado.'); },
     // ASUS Aura e afins: o plugin exporta SaveToDevice(plano) e HardwareSaveModes()
-    hardwareSave: rt => (!rt.virtual && rt.inst?.has('SaveToDevice') ? { supported: true, modes: rt.inst.value('HardwareSaveModes', ['static']) } : { supported: false, reason: 'plugin' }),
+    hardwareSave: rt => (!rt.virtual && rt.inst?.has('SaveToDevice') ? { supported: true, modes: rt.inst.value('HardwareSaveModes', ['static']) } : { supported: false, reason: rt.inst?.value('HardwareSaveReason', 'plugin') || 'plugin' }),
     async save(rt, mode) {
       // fora do Render(): E/S síncrona, esperando a thread HID terminar o quadro em andamento
       const r = rt.inst.call('SaveToDevice', { mode }) || {};

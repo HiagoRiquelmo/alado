@@ -20,5 +20,14 @@
   "driverOpen": "Falha ao abrir o PawnIO (erro {code})",
   "moduleRefused": "Módulo recusado pelo driver (erro {code})",
   "dimmName": "{name} · pente {n}",
-  "busBusy": "O barramento da memória está ocupado por outro programa (feche iCUE, SignalRGB ou OpenRGB e clique em Procurar de novo)."
+  "busBusy": "O barramento da memória está ocupado por outro programa (feche iCUE, SignalRGB ou OpenRGB e clique em Procurar de novo).",
+  "zone.header1": "Conector RGB 1",
+  "zone.header2": "Conector RGB 2",
+  "zone.argb": "Conector ARGB",
+  "zone.chipset": "LED do chipset",
+  "zone.io": "LED da tampa traseira",
+  "zone.audio": "LED do áudio",
+  "zone.board": "LEDs da placa",
+  "headerOrder": "Ordem de cor dos conectores RGB",
+  "argbOrder": "Ordem de cor do conector ARGB"
 }

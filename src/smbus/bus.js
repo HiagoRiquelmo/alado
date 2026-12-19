@@ -13,8 +13,12 @@ const WRITE = 0, READ = 1;
 class SmbusBus {
   constructor() { this.dev = null; this.kind = null; this.mutex = new SmbusMutex(); }
 
-  /** Abre o driver e carrega o primeiro módulo compatível com o chipset. */
-  open(modulesDir) {
+  /**
+   * Abre o driver e carrega o primeiro módulo compatível com o chipset.
+   * port (só AMD): 0 = barramento principal, onde ficam as memórias; 1 = auxiliar (0x0B20), onde várias placas-mãe
+   * põem o controlador de iluminação. Cada SmbusBus carrega a própria cópia do módulo e fica numa porta só.
+   */
+  open(modulesDir, port = 0) {
     const candidates = [['PIIX4', 'SmbusPIIX4.bin'], ['I801', 'SmbusI801.bin']];
     const errors = [];
     for (const [kind, file] of candidates) {
@@ -26,7 +30,7 @@ class SmbusBus {
         dev.load(fs.readFileSync(p));
         this.dev = dev;
         this.kind = kind;
-        this.selectPort(0); // AMD: memórias ficam na porta principal do FCH (a Intel não tem portas)
+        this.selectPort(port);
         return kind;
       } catch (e) {
         dev.close();
@@ -71,6 +75,23 @@ class SmbusBus {
   writeByteData(addr, reg, value) {
     this.locked(() => this.xfer(addr, WRITE, reg, PROTO.BYTE_DATA, [value & 0xFF]));
   }
+
+  /**
+   * Leitura em bloco SMBus: os bytes (1..32) ou null se ninguém respondeu. O tamanho vem no 1º byte; os dados vêm
+   * logo depois dele no módulo da AMD (PIIX4) e a partir da 2ª célula de 64 bits no da Intel (I801).
+   */
+  readBlockData(addr, reg) {
+    return this.locked(() => {
+      let cells;
+      try { cells = this.xfer(addr, READ, reg, PROTO.BLOCK_DATA); } catch { return null; }
+      const raw = Buffer.alloc(40);
+      cells.slice(0, 5).forEach((c, i) => raw.writeBigInt64LE(c, i * 8));
+      const len = raw[0], start = this.kind === 'I801' ? 8 : 1;
+      return len >= 1 && len <= 32 ? [...raw.subarray(start, start + len)] : null;
+    });
+  }
+
+  close() { this.dev?.close(); this.dev = null; }
 
   /** Escrita em bloco SMBus (1..32 bytes). Os bytes são empacotados em células de 64 bits: [tamanho, dados...] */
   writeBlockData(addr, reg, bytes) {
