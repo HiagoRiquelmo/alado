@@ -12,7 +12,7 @@
   "gpuRestart": "Sal desde el icono de la bandeja y abre Alado de nuevo para aplicarlo",
   "userFolder": "Carpeta del usuario: {path}",
   "pluginFolders": "Carpetas extra de plugins",
-  "pluginFoldersHint": "Plugins .js propios (API device.*). Los plugins incluidos ya cubren ASUS Aura, MSI Mystic Light y Wooting.",
+  "pluginFoldersHint": "Plugins .js propios (API device.*). Los plugins incluidos ya cubren ASUS Aura, MSI Mystic Light, ASRock Polychrome y Wooting.",
   "componentFolders": "Carpetas de componentes",
   "componentFoldersHint": "Archivos .json de ventiladores/tiras.",
   "effectFolders": "Carpetas de efectos",

@@ -57,7 +57,7 @@ export const fxDescription = fx => fxText(fx, 'description');
 export const catalogText = (item, field) => (item.bundled && has(`extras.${item.id}.${field}`) ? t(`extras.${item.id}.${field}`) : item[field]);
 
 // plugins que vêm com o app: os parâmetros deles têm tradução em fx.json sob este prefixo (plugins de terceiros usam o próprio texto)
-const PLUGIN_SCOPES = { 'ASUS_Aura_USB.js': 'asus', 'MSI_Mystic_Light.js': 'msi', 'Wooting_Keyboard.js': 'wooting' };
+const PLUGIN_SCOPES = { 'ASRock_Polychrome_USB.js': 'asrock', 'ASUS_Aura_USB.js': 'asus', 'MSI_Mystic_Light.js': 'msi', 'Wooting_Keyboard.js': 'wooting' };
 export const pluginScope = dev => PLUGIN_SCOPES[String(dev?.plugin?.file || '').split(/[\\/]/).pop()] || null;
 /** Dica (tooltip) de um parâmetro: traduzida para efeitos/plugins do app, senão a do próprio arquivo. */
 export function paramHint(p, scope) {

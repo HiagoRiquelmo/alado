@@ -13,11 +13,26 @@ const busy = new Int32Array(workerData.busy);
 const handles = new Map();
 const handle = path => { let h = handles.get(path); if (!h) { h = new HID.HID(path); handles.set(path, h); } return h; };
 
-/** Uma operação do quadro: escrita comum (bytes), relatório "feature" ({ feature }) ou pausa em ms ({ wait }). */
-function run1(dev, op) {
+/**
+ * Uma operação do quadro: escrita comum (bytes), relatório "feature" ({ feature }), pausa em ms ({ wait }) ou escrita que
+ * espera a resposta do aparelho antes da próxima ({ write, reply: ms no máximo }). Devolve false se a resposta não veio.
+ */
+function run1(dev, op, waitReply) {
   if (op.wait) sleepSync(op.wait);
+  else if (op.write) {
+    dev.write(Buffer.from(op.write));
+    if (waitReply) return dev.readTimeout(op.reply).length > 0;
+  }
   else if (op.feature) dev.sendFeatureReport(Buffer.from(op.feature));
   else dev.write(op);
+  return true;
+}
+
+function writeFrame(dev, ops) {
+  // respostas velhas (de quadros anteriores ou de outra conexão) fariam a espera terminar antes da hora
+  if (ops.some(op => op.reply)) for (let i = 0; i < 64 && dev.readTimeout(0).length; i++);
+  let waitReply = true; // faltou uma resposta: não espera pelas outras deste quadro
+  for (const op of ops) waitReply = run1(dev, op, waitReply) && waitReply;
 }
 
 let pending = null, scheduled = false;
@@ -27,7 +42,7 @@ function run() {
   while (pending) {
     const b = pending; pending = null;
     let error = null;
-    try { const dev = handle(b.path); for (const op of b.bufs) run1(dev, op); }
+    try { writeFrame(handle(b.path), b.bufs); }
     catch (e) { error = e.message; handles.get(b.path)?.close?.(); handles.delete(b.path); } // reabre no próximo
     parentPort.postMessage({ type: 'done', error });
   }

@@ -54,6 +54,30 @@ test('ASRock v2 e ASR LED: endereçamento e registrador de cor de cada família'
   assert.deepEqual(old.colors, { 0: [9, 8, 7] });
 });
 
+test('ASRock B450 Pro4 de verdade (firmware 2.11, tabela 101/0/0/0/0/0): é aceita, com os três conectores', () => {
+  const bus = fakeBus({ version: [2, 11], sizes: [101, 0, 0, 0, 0, 0] });
+  const log = [];
+  const [dev] = detectBoard(fakeBus({ version: null }), () => bus, B450, m => log.push(m));
+  assert.equal(dev.firmware, '2.11');
+  assert.deepEqual(dev.zones.map(z => z.role), ['header1', 'header2', 'argb']);
+  asrock.setColors(dev, [255, 0, 0, 0, 255, 0, 0, 0, 255]);
+  assert.deepEqual(bus.modes, { 0: 0x11, 1: 0x11, 5: 0x11 });
+  assert.deepEqual(bus.colors, { 0: [255, 0, 0], 1: [0, 255, 0], 5: [0, 0, 255] });
+  assert.equal(log.length, 1);
+  assert.match(log[0], /101\/0\/0\/0\/0\/0/);
+});
+
+test('ASRock: leitura que falha é repetida; e o registro não diz que ninguém respondeu quando respondeu', () => {
+  const flaky = fakeBus(), read = flaky.readBlockData;
+  let n = 0;
+  flaky.readBlockData = (...a) => (n++ % 2 ? read(...a) : null);
+  assert.equal(asrock.detect(flaky, B450).firmware, '2.10');
+  const run = o => { const log = []; assert.deepEqual(detectBoard(fakeBus({ version: null }), () => fakeBus(o), B450, m => log.push(m)), []); return log.join(); };
+  assert.match(run({ version: null }), /nenhum controlador/);
+  assert.doesNotMatch(run({ sizes: null }), /nenhum controlador/);
+  assert.match(run({ version: [3, 1], sizes: [101, 0, 0, 0, 0, 0] }), /não faz sentido \[101,0,0,0,0,0\]/);
+});
+
 test('ASRock: outra marca não é nem consultada; versão ou tabela estranha não vira placa', () => {
   const asus = fakeBus();
   assert.equal(asrock.detect(asus, { manufacturer: 'ASUSTeK COMPUTER INC.', product: 'X' }), null);

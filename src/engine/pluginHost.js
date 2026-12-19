@@ -156,6 +156,18 @@ class PluginInstance {
       channelPulseColor() { return pulseColor(); },
 
       write(data, length) { const b = pad(data, length); return self.io.write(b); },
+      /** Escreve e espera a resposta do aparelho (aparelhos que só aceitam um pedido por vez). No Render() não devolve nada. */
+      write_reply(data, length, timeout = 100) {
+        const b = pad(data, length);
+        const r = self.io.writeReply ? self.io.writeReply(b, timeout) : (self.io.write(b), self.io.read(length, timeout));
+        return r && r.length ? Array.from(r) : null;
+      },
+      /** Valor guardado para este dispositivo entre uma abertura do app e outra; com value, guarda. */
+      memory(key, value) {
+        const m = self.opts.memory;
+        if (value !== undefined) m?.set(String(key), value);
+        return m?.get(String(key));
+      },
       read(data, length, timeout = 1000) {
         const r = self.io.read(length, timeout);
         if (!r || !r.length) { self.lastReadSize = 0; return new Array(length || 0).fill(0); }

@@ -55,7 +55,7 @@ function makeHidIo(endpointList, initial, log, onDone, onBack) {
     const ops = batch; batch = [];
     for (const op of ops) {
       if (op.wait) sleepSync(op.wait);
-      else guard(() => (op.feature ? current.sendFeatureReport(op.feature) : current.write(op)), -1);
+      else guard(() => (op.feature ? current.sendFeatureReport(op.feature) : current.write(op.write || op)), -1);
     }
   };
   return {
@@ -77,6 +77,11 @@ function makeHidIo(endpointList, initial, log, onDone, onBack) {
     write: buf => {
       if (batch) { batch.push(Buffer.from(buf)); return buf.length; }
       return guard(() => current.write(buf), -1);
+    },
+    /** Escreve e espera a resposta (no máximo ms) antes da próxima escrita. Devolve a resposta; dentro do Render(), null. */
+    writeReply(buf, ms) {
+      if (batch) { batch.push({ write: Buffer.from(buf), reply: ms }); return null; }
+      return guard(() => { current.write(buf); return current.readTimeout(ms); }, null);
     },
     read: (_len, timeout) => { flushFeatures(); return guard(() => current.readTimeout(Math.max(0, timeout | 0)), null); },
     sendFeature: buf => {
@@ -100,8 +105,26 @@ function makeHidIo(endpointList, initial, log, onDone, onBack) {
   };
 }
 
+/**
+ * O que um plugin precisa lembrar entre uma abertura do app e outra (device.memory), por dispositivo. Ex.: a ordem de cor
+ * de fábrica da placa, que o próprio plugin muda enquanto está em uso.
+ */
+function createMemory(file) {
+  let all = {};
+  try { all = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { /* ainda não existe */ }
+  return id => ({
+    get: key => all[id]?.[key],
+    set(key, value) {
+      if (all[id]?.[key] === value) return;
+      all[id] = { ...all[id], [key]: value };
+      if (file) { try { fs.writeFileSync(file, JSON.stringify(all)); } catch (e) { console.error('plugin-memory:', e.message); } }
+    }
+  });
+}
+
 function create(ctx) {
   const { state, send, t } = ctx;
+  let memory = null; // criada no primeiro uso: o caminho chega com a configuração
   const cfg = { pluginFolders: [], virtualDevices: false };
   let catalog = [];
   let lastScanKey = '';
@@ -185,6 +208,7 @@ function create(ctx) {
       rt.inst = new PluginInstance({
         file: rt.meta.file, io: rt.io, endpoint: rt.endpoint, endpoints: rt.endpoints,
         systemInfo: state.systemInfo, params: (state.settings[rt.id] || {}).params || {},
+        memory: (memory ??= createMemory(state.cachePath ? path.join(path.dirname(state.cachePath), 'plugin-memory.json') : ''))(rt.id),
         log: line => send('log', { id: rt.id, line })
       });
       rt.logs = rt.inst.logs;

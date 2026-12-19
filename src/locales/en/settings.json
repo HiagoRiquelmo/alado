@@ -12,7 +12,7 @@
   "gpuRestart": "Quit from the tray icon and open Alado again to apply",
   "userFolder": "User folder: {path}",
   "pluginFolders": "Extra plugin folders",
-  "pluginFoldersHint": "Your own .js plugins (device.* API). The plugins included with the app already cover ASUS Aura, MSI Mystic Light and Wooting.",
+  "pluginFoldersHint": "Your own .js plugins (device.* API). The plugins included with the app already cover ASUS Aura, MSI Mystic Light, ASRock Polychrome and Wooting.",
   "componentFolders": "Component folders",
   "componentFoldersHint": ".json files for fans/strips.",
   "effectFolders": "Effect folders",

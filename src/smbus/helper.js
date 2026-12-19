@@ -85,14 +85,17 @@ async function readBoard() {
  */
 function detectBoard(main, openAux, board, log) {
   if (!asrock.isAsrock(board.manufacturer)) return [];
+  let answered = false; // o controlador respondeu algo que não serviu: o detect() já registrou o quê
+  const say = msg => { answered = true; log(msg); };
   for (const open of [openAux, () => main]) {
     try {
       const bus = open();
-      const found = bus && asrock.detect(bus, board, log);
+      const found = bus && asrock.detect(bus, board, say);
       if (found) return [found];
     } catch (e) { log('Placa ASRock: ' + e.message); }
   }
-  log(`Placa ASRock ${board.product}: nenhum controlador Polychrome respondeu no SMBus`);
+  // as mais novas (B550, B650…) ficam no USB: quem cuida delas é o plugins/ASRock_Polychrome_USB.js
+  if (!answered) log(`Placa ASRock ${board.product}: nenhum controlador Polychrome respondeu no SMBus`);
   return [];
 }
 

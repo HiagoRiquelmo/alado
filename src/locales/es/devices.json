@@ -23,7 +23,7 @@
   "ramNoAccess": "No se pudo acceder a las memorias",
   "ramNone": "No se encontró ninguna memoria RGB ni placa ASRock compatible",
   "ramNoAccessText": "{error}. Reinicia Alado; si no se arregla, reinicia el PC (el driver nuevo a veces solo carga así).",
-  "ramSupport": "Corsair Vengeance RGB y Dominator (DDR4 y DDR5), memorias con controlador ENE, las \"compatibles con ASUS Aura Sync\" (ASUS, Asgard, G.Skill, TeamGroup, Geil y otras), y placas base ASRock con Polychrome SYNC, como la B450 Pro4.",
+  "ramSupport": "Corsair Vengeance RGB y Dominator (DDR4 y DDR5), memorias con controlador ENE, las \"compatibles con ASUS Aura Sync\" (ASUS, Asgard, G.Skill, TeamGroup, Geil y otras), y placas base ASRock de las series 300 y 400 (AM4) y 1151, como la B450 Pro4. Las ASRock más nuevas, con Polychrome USB, aparecen solas en la lista.",
   "ramScanning": "Buscando memorias…",
   "ramScanAgain": "Buscar de nuevo",
   "ramConnecting": "Conectando con las memorias…",

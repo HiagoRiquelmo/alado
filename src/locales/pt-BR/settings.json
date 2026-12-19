@@ -12,7 +12,7 @@
   "gpuRestart": "Saia pelo ícone da bandeja e abra o Alado de novo para aplicar",
   "userFolder": "Pasta do usuário: {path}",
   "pluginFolders": "Pastas extras de plugins",
-  "pluginFoldersHint": "Plugins .js próprios (API device.*). Os plugins incluídos no app já cobrem ASUS Aura, MSI Mystic Light e Wooting.",
+  "pluginFoldersHint": "Plugins .js próprios (API device.*). Os plugins incluídos no app já cobrem ASUS Aura, MSI Mystic Light, ASRock Polychrome e Wooting.",
   "componentFolders": "Pastas de componentes",
   "componentFoldersHint": "Arquivos .json de fans/fitas.",
   "effectFolders": "Pastas de efeitos",

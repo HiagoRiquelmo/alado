@@ -120,3 +120,42 @@ test('Render com send_report: nada é escrito na thread do motor', t => {
   assert.deepEqual(sent[0].bufs.map(o => (o.wait ? o.wait : [...o.feature])), [[0x52], 13, [0x53]]);
   assert.deepEqual(s.opened[0].writes, [1]);
 });
+
+test('escrita com resposta: uma por vez, descartando respostas velhas; se uma falta, não espera pelas outras', async t => {
+  const { Worker } = require('worker_threads');
+  const run = async silent => {
+    const busy = new Int32Array(new SharedArrayBuffer(4));
+    const code = `const M = require('module'), real = M._load, { parentPort } = require('worker_threads');
+      let queue = [[9], [9]];
+      class HID { write(b) { parentPort.postMessage('w' + b[0]); if (!${silent}) queue.push([b[0]]); } readTimeout(ms) { const r = queue.shift() || []; if (ms) parentPort.postMessage('r' + (r[0] ?? '-')); return r; } close() {} }
+      M._load = function (n, ...r) { return n === 'node-hid' ? { HID } : real.call(this, n, ...r); };
+      require(${JSON.stringify(path.join(__dirname, '..', 'src', 'engine', 'hidWorker.js'))});`;
+    const w = new Worker(code, { eval: true, workerData: { busy: busy.buffer } });
+    t.after(() => w.terminate());
+    const got = [];
+    await new Promise((resolve, reject) => {
+      w.on('error', reject);
+      w.on('message', m => { if (m.type === 'done') { assert.equal(m.error, null); resolve(); } else got.push(m); });
+      Atomics.store(busy, 0, 1);
+      w.postMessage({ type: 'batch', path: 'x', bufs: [1, 2, 3].map(n => ({ write: Buffer.from([n]), reply: 20 })) });
+    });
+    return got.join(' ');
+  };
+  assert.equal(await run(false), 'w1 r1 w2 r2 w3 r3');
+  assert.equal(await run(true), 'w1 r- w2 w3');
+});
+
+test('device.memory: o que o plugin guarda vale na próxima abertura; write_reply no Render sai pela thread', t => {
+  const s = setup(t), dir = tmp(t);
+  s.state.cachePath = path.join(dir, 'plugin-cache.json');
+  const rt = s.start();
+  const m = rt.inst.opts.memory;
+  assert.equal(m.get('swap'), undefined);
+  m.set('swap', 48);
+  assert.deepEqual(Object.values(JSON.parse(fs.readFileSync(path.join(dir, 'plugin-memory.json'), 'utf8'))), [{ swap: 48 }]);
+  const sent = [];
+  s.workers[0].postMessage = x => sent.push(x);
+  rt.inst.call = fn => { if (fn === 'Render') rt.inst.io.writeReply(Buffer.from([0, 7]), 100); };
+  rt.fresh = true; s.p.render(1000);
+  assert.deepEqual(sent[0].bufs.map(o => [[...o.write], o.reply]), [[[0, 7], 100]]);
+});
