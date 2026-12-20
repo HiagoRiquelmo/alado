@@ -1,17 +1,18 @@
 // Mostra o arquivo escolhido (vídeo em loop, sem som, ou imagem animada) cobrindo o monitor.
 import { transformCss } from '../common/transform.mjs';
+import { loopVideo } from './loopVideo.mjs';
 
 const q = new URLSearchParams(location.search);
 const src = q.get('src') || '';
 const isVideo = q.get('video') === '1'; // o app decide (src/main/library.js), não a extensão aqui
 const fit = { contain: 'contain', fill: 'fill' }[q.get('fit')] || 'cover';
-const el = document.createElement(isVideo ? 'video' : 'img');
-el.id = 'm';
+const video = isVideo ? loopVideo(src) : null; // dois <video> que se revezam: a virada do loop não trava
+const els = video ? video.els : [document.createElement('img')];
+const el = els[0];
 // cover = preenche cortando as sobras; fill = estica para caber exatamente; contain = inteira, com faixas pretas
-el.style.objectFit = fit;
-if (isVideo) Object.assign(el, { muted: true, loop: true, autoplay: true, playsInline: true });
-el.src = src;
-document.body.append(el);
+for (const e of els) { e.className = 'm'; e.style.objectFit = fit; }
+if (!isVideo) el.src = src;
+document.body.append(...els);
 
 // avisa quando o primeiro quadro já foi pintado (a janela entra escondida e só aparece aí, sem piscar).
 // Vídeo: o primeiro quadro entregue ao compositor; imagem: decodificada. Mais dois quadros de folga para a pintura.
@@ -32,7 +33,7 @@ function setTransform(json) {
   let v = null;
   try { v = JSON.parse(json || 'null'); } catch {}
   transform = v ? transformCss(v) : '';
-  el.style.transform = transform;
+  for (const e of els) e.style.transform = transform;
   if (still) still.style.transform = transform;
 }
 setTransform(q.get('tr'));
@@ -60,7 +61,7 @@ function freezeImage() {
 }
 
 window.wallpaper?.onPause(p => {
-  if (isVideo) { if (p) el.pause(); else el.play().catch(() => {}); return; }
+  if (isVideo) { if (p) video.pause(); else video.play(); return; }
   if (p) { freezeImage(); el.style.display = 'none'; }
   else { el.style.display = ''; still?.remove(); }
 });
