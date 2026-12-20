@@ -16,6 +16,7 @@ export function renderWallpaper(root) {
   // o "Ajuste à tela" saiu (a prévia faz o mesmo). Quem tinha Esticar/Inteira gravado ganha, na primeira vez
   // que a imagem carrega aqui, o ajuste equivalente sobre Preencher — o papel de parede continua igual.
   const editor = transformEditor({ aspect: screen.width / screen.height, onCommit: v => window.api.wallpaper.set({ transform: v }).then(x => { w = x; }),
+    onCrop: () => panel.recrop(),
     onMediaSize: (mw, mh) => {
       if (!w || !w.fit || w.fit === 'cover') return;
       patch({ fit: 'cover', transform: fitToCover(w.fit, mw, mh, screen.width, screen.height, w.transform) });
@@ -36,7 +37,12 @@ export function renderWallpaper(root) {
   const panel = libraryPanel({
     scope: 'wallpaper', page, emptyText: t('wallpaper.emptyText'), useLabel: t('library.useWallpaper'),
     isActive: (lib, item) => lib.usage.wallpaper === item.id && lib.usage.wallpaperOn,
-    use: async item => { await patch({ item: item.id, enabled: true }); toast(t('wallpaper.applied')); panel.refresh(); },
+    crop: { aspect: () => screen.width / screen.height, current: () => w?.transform },
+    use: async (item, transform) => {
+      // já está na área de trabalho: só o ajuste muda, sem reiniciar o papel de parede
+      if (transform && w?.enabled && w.fit === 'cover' && current?.id === item.id) { await patch({ transform }); return; }
+      await patch({ item: item.id, enabled: true, ...(transform && { transform }) }); toast(t('wallpaper.applied')); panel.refresh();
+    },
     moveTo: { scope: 'cooler', label: t('library.moveToCooler'), done: t('library.movedToCooler') },
     // o papel de parede em uso pode ter sido excluído: os ajustes mostram o estado novo
     onChange: lib => {

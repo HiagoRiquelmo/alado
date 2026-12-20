@@ -41,7 +41,8 @@ export function renderCooler(root) {
   const panel = libraryPanel({
     scope: 'cooler', page, emptyText: t('cooler.emptyText'), useLabel: t('library.useCooler'),
     isActive: (lib, item) => lib.usage.cooler === item.id,
-    use: async item => { await save({ item: item.id }); toast(t('library.coolerSet')); }, // o evento 'cooler' recarrega a lista
+    crop: { aspect: () => { const [W, H] = screenAspect(); return W / H; }, current: () => c().transform },
+    use: async (item, transform) => { await save({ item: item.id, ...(transform && { transform }) }); toast(t('library.coolerSet')); }, // o evento 'cooler' recarrega a lista
     moveTo: { scope: 'wallpaper', label: t('library.moveToWallpaper'), done: t('library.movedToWallpaper') },
     // prévia: a imagem em uso pelo endereço que a biblioteca já dá (sem montar file:// aqui)
     onChange: lib => { const url = lib.items.find(i => i.id === lib.usage.cooler)?.url || null; if (url !== imageUrl) { imageUrl = url; renderPreview(); } }
@@ -88,7 +89,7 @@ export function renderCooler(root) {
   // "Mostrar inteira / Preencher" saiu (a prévia faz o mesmo). Quem tinha Inteira gravado ganha, na primeira
   // vez que a imagem carrega aqui, o ajuste equivalente sobre Preencher — a tela do cooler continua igual.
   const screenAspect = () => { const d = status.device; return d?.width && d?.height ? [d.width, d.height] : [1, 1]; };
-  const editor = transformEditor({ aspect: 1, fit: c().fit, value: c().transform, onCommit: v => save({ transform: v }), top: brightnessRow,
+  const editor = transformEditor({ aspect: 1, fit: c().fit, value: c().transform, onCommit: v => save({ transform: v }), top: brightnessRow, onCrop: () => panel.recrop(),
     onMediaSize: (mw, mh) => {
       const cfg = c();
       if (!cfg.fit || cfg.fit === 'cover') return;

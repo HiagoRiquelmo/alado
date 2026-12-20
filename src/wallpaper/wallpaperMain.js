@@ -32,6 +32,7 @@ function checkTransform() {
   const tr = readTransform();
   if (!tr || tr === lastTransform) return;
   lastTransform = tr;
+  try { const { run } = JSON.parse(tr); if (run && run !== path.basename(cfg.runFile)) return; } catch { return; } // é de outro processo, ou ainda está sendo gravado
   for (const w of wins) if (!w.isDestroyed()) w.webContents.send('transform', tr);
 }
 let cleaned = false;

@@ -17,5 +17,15 @@
   "center": "Centralizar",
   "centerHint": "Volta a imagem para o centro da tela",
   "reset": "Restaurar",
-  "resetHint": "Desfaz o esticado, o giro e o deslocamento"
+  "resetHint": "Desfaz o esticado, o giro e o deslocamento",
+  "crop": "Escolher recorte",
+  "cropHint": "Mostra a imagem inteira para você escolher o pedaço que aparece na tela",
+  "cropTitle": "Escolher recorte",
+  "cropHelp": "Arraste a imagem para escolher o pedaço que aparece na tela · roda do mouse aproxima ou afasta",
+  "cropZoom": "Zoom",
+  "cropFill": "Preencher",
+  "cropFillHint": "Centraliza e preenche a tela, sem faixas pretas",
+  "cropWhole": "Imagem inteira",
+  "cropWholeHint": "Mostra a imagem toda, com faixas pretas se sobrar espaço",
+  "cropApply": "Aplicar"
 }

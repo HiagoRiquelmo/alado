@@ -2,6 +2,7 @@
 // miniaturas paradas, tamanho em texto, importação e exclusão com aviso de uso.
 import { h, toast, confirmDialog, prompt, modal, moreButton, searchBox, requiredName, emptyState, matches, icon as ico } from './ui.js';
 import { t, fmtNumber } from './i18n.js';
+import { cropDialog } from './cropDialog.js';
 import { loopVideo } from '../../wallpaper/loopVideo.mjs';
 
 /** "230 MB", "1,2 GB" no formato do idioma. */
@@ -134,12 +135,13 @@ const inFilter = (item, f) => (f === 'animated' ? item.kind === 'animated' || it
  * e o menu de cada item. A tela diz o que está "em uso", como usar, para onde mover e o texto de vazio.
  *   scope        'wallpaper' | 'cooler'
  *   page         elemento que aceita arquivos arrastados
- *   isActive(lib, item), use(item) → promessa, useLabel, emptyText
+ *   isActive(lib, item), use(item, ajuste) → promessa, useLabel, emptyText (sem ajuste: vale o recorte guardado do item)
+ *   crop         { aspect() da tela, current() ajuste da imagem em uso }
  *   moveTo       { scope, label, done } (o item só oferece se a outra prateleira o aceita)
  *   onChange(lib) depois de cada carga (a tela pode redesenhar o que depende da lista)
- * Devolve { el, add, refresh, dispose }.
+ * Devolve { el, add, refresh, recrop, dispose } — recrop(): escolher de novo o recorte da imagem em uso.
  */
-export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, moveTo, onChange }) {
+export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, crop, moveTo, onChange }) {
   let lib = null, filter = 'animated', picked = false, q = '', disposed = false;
   let starter = []; // mídia que vem com o app e ainda não foi instalada (como os efeitos do Descobrir)
   let starterRemoved = 0; // quantos a pessoa excluiu do app nesta prateleira (para "Restaurar")
@@ -154,9 +156,26 @@ export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, 
     render();
   }).catch(() => {});
   const show = r => { lib = r; render(); onChange?.(lib); loadStarter(); };
-  const add = async () => { const r = await window.api.library.import(scope); importToast(r); show(r); };
+  const add = async () => { const r = await window.api.library.import(scope); importToast(r); imported(r); };
   const refresh = async () => show(await window.api.library.list(scope));
-  dropZone(page, show, scope);
+  dropZone(page, imported, scope);
+
+  const inUse = item => lib.usage[scope] === item.id;
+  /** Abre "Escolher recorte" e, se a pessoa aplicar, usa a imagem com ele. */
+  async function cropAndUse(item) {
+    const value = inUse(item) ? crop.current() : item.crop?.[scope];
+    const v = await cropDialog({ url: item.url, isVideo: item.kind === 'video', aspect: crop.aspect(), value });
+    if (v) await use(item, v);
+  }
+  /** Escolher uma imagem: na primeira vez pergunta o recorte; depois vale o que ficou guardado com ela. */
+  const choose = item => (item.crop?.[scope] || inUse(item) ? use(item) : cropAndUse(item));
+  /** Um arquivo só adicionado: já abre o recorte dele. Vários: a pessoa escolhe na grade. */
+  function imported(r) {
+    show(r);
+    const ids = [...r.added, ...r.duplicates];
+    const item = ids.length === 1 && !disposed && r.items.find(i => i.id === ids[0]);
+    if (item) cropAndUse(item);
+  }
 
   function render() {
     if (disposed || !lib) return;
@@ -232,11 +251,12 @@ export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, 
       if (!items.length && !extra.length) { grid.replaceChildren(emptyState(null, t('library.nothingFound'))); return; }
       grid.replaceChildren(...items.map(item => {
         const active = isActive(lib, item);
-        const apply = async () => { if (!active) await use(item); };
+        const apply = async () => { if (!active) await choose(item); };
         return mediaCard(item, {
           usage: lib.usage, active, onClick: apply,
           menu: moreButton(() => [
             { label: useLabel, disabled: active, action: apply },
+            { label: t('library.cropMenu'), action: () => cropAndUse(item) },
             item.canGoTo?.includes(moveTo.scope) ? { label: moveTo.label, disabled: active, action: async () => { lib = await window.api.library.move(item.id, scope, moveTo.scope); toast(moveTo.done); render(); } } : null,
             { label: t('library.rename'), action: async () => { const n = await prompt(t('library.renameTitle'), { value: item.name, validate: requiredName }); if (n) show(await window.api.library.rename(item.id, n, scope)); } },
             '-',
@@ -249,5 +269,6 @@ export function libraryPanel({ scope, page, isActive, use, useLabel, emptyText, 
   }
 
   refresh();
-  return { el, add, refresh, dispose: () => { disposed = true; } };
+  const recrop = () => { const item = lib?.items.find(inUse); if (item) cropAndUse(item); };
+  return { el, add, refresh, recrop, dispose: () => { disposed = true; } };
 }

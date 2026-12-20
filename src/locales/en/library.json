@@ -66,5 +66,6 @@
   "infoSize": "Size",
   "infoResolution": "Resolution",
   "infoDuration": "Duration",
-  "infoNote": "Comes with Alado and doesn't take up space in your library yet. Install copies the file into it; then just pick it to use."
+  "infoNote": "Comes with Alado and doesn't take up space in your library yet. Install copies the file into it; then just pick it to use.",
+  "cropMenu": "Choose crop…"
 }

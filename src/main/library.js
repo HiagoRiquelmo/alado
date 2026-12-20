@@ -10,6 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
 const { samePath, readJson, writeJson } = require('../common/files');
+const { cleanTransform } = require('../common/transform.mjs');
 
 const VIDEO = ['.mp4', '.webm', '.mov', '.m4v'];
 const ANIMATED = ['.gif', '.webp', '.apng'];
@@ -146,6 +147,15 @@ class Library {
     const item = this.get(id);
     if (!item || !SCOPES.includes(scope)) return false;
     item.usedAt = { ...item.usedAt, [scope]: Date.now() };
+    this.save();
+    return true;
+  }
+
+  /** Guarda o recorte (ajuste da prévia) escolhido para o item numa prateleira: trocar de imagem e voltar não o perde. */
+  setCrop(id, scope, transform) {
+    const item = this.get(id);
+    if (!item || !SCOPES.includes(scope)) return false;
+    item.crop = { ...item.crop, [scope]: cleanTransform(transform) };
     this.save();
     return true;
   }

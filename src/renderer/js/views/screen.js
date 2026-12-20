@@ -15,7 +15,7 @@ import { createMixer } from '../mixer.js';
 import { AXIS_GRADIENTS } from '../music/palette.js';
 import { isSoundMode, SCREEN_PARAMS, detailValue } from '../screenSource.js';
 import { deviceRegions } from '../sampler.js';
-import { createLedPreview, DOT_DENSITIES, DEFAULT_DENSITY } from '../ledPreview.js';
+import { createLedPreview } from '../ledPreview.js';
 
 export function renderScreen(root) {
   const subs = [];
@@ -104,26 +104,12 @@ export function renderScreen(root) {
         h('button', { class: `mt-opt ${sound ? 'on' : ''}`, role: 'radio', 'aria-checked': String(sound), onclick: () => !sound && setMode(true) }, t('screen.modeSound'))));
   }
 
-  // densidade das bolinhas da prévia (logo abaixo da Taxa de captura). Só muda o desenho da prévia nesta aba:
-  // a captura e o que vai para os LEDs continuam iguais. Guardada em ui.screenDotDensity.
-  const density = () => (DOT_DENSITIES[app.store.ui.screenDotDensity] ? app.store.ui.screenDotDensity : DEFAULT_DENSITY);
-  function densityControl() {
-    const id = 'scr-dot-density';
-    return h('div', { class: 'param', title: t('screen.dotDensityHint') }, h('label', { for: id }, t('screen.dotDensity')),
-      h('div', { class: 'ctl' }, h('select', { id, class: 'input grow', onchange: e => {
-        set('ui.screenDotDensity', e.target.value, { silent: true });
-        preview.setDensity(e.target.value);
-      } }, Object.keys(DOT_DENSITIES).map(k => h('option', { value: k, selected: k === density() }, t(`screen.dotDensity.${k}`))))));
-  }
-
-  // "Restaurar" (abaixo da Densidade dos pontos): volta os ajustes da Imagem (Detalhe, Saturação, Brilho,
-  // Taxa de captura) aos padrões do efeito e a densidade da prévia ao padrão. Pergunta antes.
+  // "Restaurar" (abaixo da Taxa de captura): volta os ajustes da Imagem (Detalhe, Saturação, Brilho,
+  // Taxa de captura) aos padrões do efeito. Pergunta antes.
   function resetButton() {
     return h('div', { class: 'scr-reset' }, h('button', { class: 'btn sm', title: t('screen.resetHint'), onclick: async () => {
       if (!await confirmDialog(t('screen.resetTitle'), t('screen.resetText'), t('screen.reset'))) return;
       for (const p of fx.properties) if (SCREEN_PARAMS.image.includes(p.property)) pb.setEffectParam(fx, p.property, p.default);
-      set('ui.screenDotDensity', DEFAULT_DENSITY, { silent: true });
-      preview.setDensity(DEFAULT_DENSITY);
       toast(t('screen.resetDone'));
       renderSide();
     } }, icon('refresh'), h('span', {}, t('screen.reset'))));
@@ -155,7 +141,7 @@ export function renderScreen(root) {
     side.classList.toggle('sound-mode', sound);
     side.replaceChildren(...[
       // Imagem: só na função Tela
-      !sound ? h('div', { class: 'panel' }, h('h3', {}, t('screen.image')), SCREEN_PARAMS.image.map(control), densityControl(), resetButton()) : null,
+      !sound ? h('div', { class: 'panel' }, h('h3', {}, t('screen.image')), SCREEN_PARAMS.image.map(control), resetButton()) : null,
       sound ? h('div', { class: 'panel sr-react' }, h('h3', {}, t('screen.react')),
         h('div', { class: 'sr-react-params' }, ...SCREEN_PARAMS.sound.map(control).filter(Boolean)),
         // o único aviso que fica: explica por que a tela "some" com Som do PC
@@ -182,8 +168,7 @@ export function renderScreen(root) {
       const on = isOn() && !isSoundMode(pb.paramsFor(fx));
       return { on, frame: on ? runner.frame : null, regions: showDevices() ? deviceRegions() : null, showDevices: showDevices() };
     },
-    hidden: () => !!stopMixer,
-    density: density()
+    hidden: () => !!stopMixer
   });
   subs.push(() => preview.dispose());
 

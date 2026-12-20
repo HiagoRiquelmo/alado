@@ -33,15 +33,9 @@
   "rate120Title": "Capturar a 120 por segundo?",
   "rate120Text": "Ler a tela 120 vezes por segundo deixa os LEDs mais fluidos, mas consome mais recursos do PC (processador e placa de vídeo). Em jogos pesados isso pode custar desempenho. A maioria dos LEDs não acompanha mais que 60.",
   "rate120Ok": "Usar 120",
-  "dotDensity": "Densidade dos pontos",
-  "dotDensityHint": "Quantas bolinhas a prévia usa para mostrar o que os LEDs veem. Só muda o desenho da prévia: a captura e os LEDs continuam iguais.",
-  "dotDensity.low": "Baixa",
-  "dotDensity.medium": "Média",
-  "dotDensity.high": "Alta (padrão)",
-  "dotDensity.max": "Muito alta",
   "reset": "Restaurar",
-  "resetHint": "Volta os ajustes da imagem e a densidade dos pontos ao padrão de fábrica",
+  "resetHint": "Volta os ajustes da imagem ao padrão de fábrica",
   "resetTitle": "Restaurar ajustes de fábrica",
-  "resetText": "Voltar Detalhe, Saturação, Brilho, Taxa de captura e Densidade dos pontos aos valores de fábrica?",
+  "resetText": "Voltar Detalhe, Saturação, Brilho e Taxa de captura aos valores de fábrica?",
   "resetDone": "Ajustes da imagem restaurados"
 }

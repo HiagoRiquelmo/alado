@@ -715,15 +715,32 @@ function registerIpc() {
   ipcMain.handle('cooler:imageData', () => fs.readFileSync(store.get('cooler.image')));
   // patch: { transform?, brightness?, fit?, enabled?, item? } — item: id de uma imagem da biblioteca;
   // transform: { sx, sy, rot, x, y } (esticar, girar e mover — regra em src/common/transform.mjs)
+  /**
+   * Ajuste (recorte) de cada imagem, guardado com ela na biblioteca. cfg: ajustes da aba, já com o arquivo novo;
+   * before: os de antes da mudança; key: onde fica o arquivo ('image' no cooler, 'file' no papel de parede).
+   */
+  function applyCrop(cfg, before, key, scope, patch) {
+    if (cfg[key] !== before[key]) {
+      // a imagem que sai leva o ajuste dela (o de antes de o recorte ser guardado por imagem também)
+      const old = library.byPath(before[key]);
+      if (old && !old.crop?.[scope] && before.fit === 'cover') library.setCrop(old.id, scope, before.transform);
+      cfg.fit = 'cover';
+      cfg.transform = cleanTransform(library.byPath(cfg[key])?.crop?.[scope]);
+    }
+    if (!('transform' in patch)) return;
+    cfg.transform = cleanTransform(patch.transform);
+    const cur = library.byPath(cfg[key]);
+    if (cur && cfg.fit === 'cover') library.setCrop(cur.id, scope, cfg.transform);
+  }
   ipcMain.handle('cooler:set', (_, patch) => {
     const c = { ...store.get('cooler') };
     for (const k of ['brightness', 'fit', 'enabled']) if (k in patch) c[k] = patch[k];
-    if ('transform' in patch) c.transform = cleanTransform(patch.transform);
     if ('item' in patch) {
       const it = library.get(patch.item);
       c.image = it && accepts('cooler', it.ext) ? library.fileOf(it) : null;
       if (c.image) library.touch(it.id, 'cooler'); // usada agora: vai para o começo da lista
     }
+    applyCrop(c, store.get('cooler'), 'image', 'cooler', patch);
     setConfig('cooler', c);
     if ('brightness' in patch) cooler.setBrightness(c.brightness);
     if (patch.enabled === false) cooler.close();
@@ -756,7 +773,7 @@ function registerIpc() {
     for (const k of ['enabled', 'fit', 'pauseFullscreen', 'pauseMaximized']) if (k in patch) w[k] = patch[k];
     if ('item' in patch) { const it = library.get(patch.item); w.file = it ? library.fileOf(it) : null; if (!it) w.enabled = false; else library.touch(it.id, 'wallpaper'); }
     // só o ajuste (esticar, girar, mover) mudou: o papel de parede que já toca aplica na hora, sem reiniciar
-    if ('transform' in patch) w.transform = cleanTransform(patch.transform);
+    applyCrop(w, store.get('wallpaper'), 'file', 'wallpaper', patch);
     if (Object.keys(patch).every(k => k === 'transform')) { store.set('wallpaper', w); wallpaper.writeTransform(w.transform); wallpaper.refit(); return { ...w, running: wallpaper.running() }; }
     setConfig('wallpaper', w);
     return { ...w, running: wallpaper.running() };
@@ -907,6 +924,7 @@ app.whenReady().then(async () => {
   resumeRam();
   bootRetries();
   await migrations.mediaToLibrary({ store, library }).catch(e => console.error('Biblioteca (migração):', e)); // nunca impede o app de abrir
+  try { migrations.starterNames({ library }); } catch (e) { console.error('Biblioteca (nomes):', e); }
   try { assignLibraryScopes(); } catch (e) { console.error('Biblioteca (prateleiras):', e); }
   for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, wallpaper.onDisplaysChanged);
   powerMonitor.on('suspend', () => engineSend('shutdown', { suspending: true }));

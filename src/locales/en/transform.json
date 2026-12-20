@@ -17,5 +17,15 @@
   "center": "Center",
   "centerHint": "Moves the image back to the center of the screen",
   "reset": "Reset",
-  "resetHint": "Undoes the stretch, rotation and offset"
+  "resetHint": "Undoes the stretch, rotation and offset",
+  "crop": "Choose crop",
+  "cropHint": "Shows the whole image so you can choose which part appears on the screen",
+  "cropTitle": "Choose crop",
+  "cropHelp": "Drag the image to choose which part appears on the screen · mouse wheel zooms in or out",
+  "cropZoom": "Zoom",
+  "cropFill": "Fill",
+  "cropFillHint": "Centers the image and fills the screen, with no black bars",
+  "cropWhole": "Whole image",
+  "cropWholeHint": "Shows the entire image, with black bars if there is space left",
+  "cropApply": "Apply"
 }

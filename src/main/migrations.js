@@ -161,4 +161,15 @@ function screenDetail({ store }) {
   if (changed) store.set('presets', presets);
 }
 
-module.exports = { fromRgbStudio, fromHydraflow, mediaToLibrary, wledIds, coolerRotation, screenDetail };
+/** v2.19.5: mídias que vêm com o app mudaram de nome. Quem já as tinha na biblioteca recebe o nome novo, menos se a
+ *  pessoa deu outro nome. (id: conteúdo do arquivo, ver library.js → contentId) */
+const RENAMED = [
+  ['afe2b5000974dc16e4dc060a', 'Anjo entre Nuvens e Raios Celestiais', 'Alado'],
+  ['d69c00d80d6e8d76bf9a4ef2', 'Anjo Ascendendo entre Nuvens Douradas', 'Alado'],
+  ['188d81fa7add608a5e1dea1e', 'waterfront-sem-marca', 'Noite Lo-fi no Cais']
+];
+function starterNames({ library }) {
+  for (const [id, from, to] of RENAMED) if (library.get(id)?.name === from) library.rename(id, to);
+}
+
+module.exports = { starterNames, fromRgbStudio, fromHydraflow, mediaToLibrary, wledIds, coolerRotation, screenDetail };

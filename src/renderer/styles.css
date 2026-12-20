@@ -922,7 +922,8 @@ select.input option { background: #0D1219; color: #F3F4F6; }
 .te-clip { position: absolute; inset: 0; overflow: hidden; border-radius: 12px; background: #000; display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--line2, #333); }
 .cooler-preview .te-clip { border-radius: 18px; box-shadow: inset 0 0 0 6px #111, 0 0 0 1px var(--line, #333); }
 .te-stage.round .te-clip { border-radius: 50%; }
-.te-media { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 50% 50%; pointer-events: none; }
+.te-media { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 50% 50%; pointer-events: none; overflow: visible; }
+/* overflow visible: o object-fit não corta as sobras antes do ajuste; quem corta é a tela (.te-clip) */
 .te-stage:focus-visible .te-clip { box-shadow: 0 0 0 2px var(--accent); }
 .te-edge { position: absolute; z-index: 2; background: var(--select, #e9e9ec); border-radius: 99px; opacity: 0; transition: opacity .15s; box-shadow: 0 1px 4px #0008; }
 .te-l { top: 50%; width: 6px; height: 34px; margin-top: -17px; cursor: ew-resize; left: -3px; }
@@ -951,6 +952,13 @@ select.input option { background: #0D1219; color: #F3F4F6; }
 .te-empty { position: relative; }
 .te-controls .param, .lt-settings .param { grid-template-columns: minmax(96px, 128px) minmax(0, 1fr); }
 .te-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.crop { width: min(680px, 84vw); }
+.crop-stage { position: relative; width: min(100%, calc((88vh - 290px) * 1.6)); min-width: 260px; margin: 0 auto; aspect-ratio: 1.6; overflow: hidden; border-radius: 14px; background: #000; display: grid; place-items: center; cursor: grab; touch-action: none; user-select: none; outline: none; }
+.crop-stage.dragging { cursor: grabbing; }
+.crop-stage:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.crop-frame { position: relative; }
+/* a sombra enorme escurece tudo o que fica fora da moldura (a parte que não vai aparecer na tela) */
+.crop-frame::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: 0 0 0 2px #fff, 0 0 0 3000px #000000a6; }
 .te-hint { font-size: 12px; line-height: 16px; margin-top: 10px; text-align: center; }
 /* Iluminação e Ambiente da Tela sem a coluna da direita — os ajustes ficam numa grade embaixo da
    prévia (como no Papel de Parede e no Watercooler). No Ambiente, a chave Ligado e o seletor Tela ↔ Som ficam acima. */
@@ -1313,5 +1321,5 @@ html[data-ui="branco"] .wp-mem-tip { color: #8A5A00; }
 .starter-info.fx-info { width: min(580px, 84vw); }
 .starter-info .si-section { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .starter-info .si-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-/* botão Restaurar abaixo da Densidade dos pontos (views/screen.js) */
+/* botão Restaurar abaixo da Taxa de captura (views/screen.js) */
 .scr-reset { display: flex; justify-content: flex-end; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hair); }

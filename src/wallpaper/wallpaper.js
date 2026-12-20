@@ -48,15 +48,12 @@ setTimeout(report, 300); setTimeout(report, 1500); // depois que a janela foi pa
 //   e o <img> sai da pintura até voltar.
 function freezeImage() {
   const c = still || (still = Object.assign(document.createElement('canvas'), { id: 'still' }));
-  c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio;
-  c.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh';
+  c.className = 'm'; c.style.objectFit = fit; // a imagem inteira, posicionada pelo mesmo CSS do <img>
   c.style.transform = transform; // o quadro parado fica no mesmo lugar da imagem
-  const iw = el.naturalWidth, ih = el.naturalHeight, cw = c.width, ch = c.height;
+  const iw = el.naturalWidth, ih = el.naturalHeight;
   if (!iw || !ih) return;
-  const s = fit === 'fill' ? null : fit === 'contain' ? Math.min(cw / iw, ch / ih) : Math.max(cw / iw, ch / ih);
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch);
-  if (s) ctx.drawImage(el, (cw - iw * s) / 2, (ch - ih * s) / 2, iw * s, ih * s); else ctx.drawImage(el, 0, 0, cw, ch);
+  c.width = iw; c.height = ih;
+  c.getContext('2d').drawImage(el, 0, 0);
   document.body.append(c);
 }
 

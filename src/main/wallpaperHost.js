@@ -46,8 +46,9 @@ function createWallpaperHost({ store, library, videoFit, screen, dataDir, t, lan
   // ajuste da imagem (esticar, girar, mover) num arquivo que o processo do papel de parede acompanha: mexer na prévia
   // muda a área de trabalho na hora, sem fechar e abrir o processo (que piscaria a tela)
   const WALLPAPER_TRANSFORM = path.join(dataDir, 'papel-de-parede-ajuste.json');
-  function writeWallpaperTransform(tr) {
-    try { fs.writeFileSync(WALLPAPER_TRANSFORM, JSON.stringify(cleanTransform(tr))); } catch (e) { console.error('Papel de parede (ajuste):', e.message); }
+  // run: de qual processo é o ajuste — na troca, o que ainda está na tela não pode receber o da imagem nova
+  function writeWallpaperTransform(tr, run = wallpaperProc?.runFile) {
+    try { fs.writeFileSync(WALLPAPER_TRANSFORM, JSON.stringify({ ...cleanTransform(tr), run: run && path.basename(run) })); } catch (e) { console.error('Papel de parede (ajuste):', e.message); }
   }
 
   /** Começa (ou recomeça) com o que está nos ajustes. Nunca lança: a falha vai para a aba. */
@@ -70,7 +71,7 @@ function createWallpaperHost({ store, library, videoFit, screen, dataDir, t, lan
     const runFile = path.join(dataDir, `papel-de-parede-${Date.now()}.run`);
     fs.writeFileSync(runFile, '');
     const file = wallpaperFile(w);
-    writeWallpaperTransform(w.transform);
+    writeWallpaperTransform(w.transform, runFile);
     const cfg = Buffer.from(JSON.stringify({ file, transformFile: WALLPAPER_TRANSFORM, video: kindOf(path.extname(file).toLowerCase()) === 'video', fit: w.fit, pauseFullscreen: w.pauseFullscreen, pauseMaximized: !!w.pauseMaximized, runFile, parentPid: process.pid, lang: lang(), dataDir: dataDir })).toString('base64');
     const p = wallpaperProc = spawn(process.execPath, [...spawnArgs, `--alado-wallpaper=${cfg}`],
       { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });

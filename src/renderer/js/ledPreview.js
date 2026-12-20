@@ -5,7 +5,7 @@
 // dos LEDs dele (antes era uma cápsula em volta de tudo; agora um teclado vira um retângulo com os recortes das
 // teclas que faltam, uma fita moldada em U vira um U).
 //
-// Custo: nenhuma captura extra (usa a miniatura do ScreenFrame, ~40×25 pixels). A grade (64×40 pontos no padrão) sai de
+// Custo: nenhuma captura extra (usa a miniatura do ScreenFrame, ~40×25 pixels). A grade (64×40 pontos) sai de
 // duas cópias de imagem (cores ampliadas sem suavizar + máscara de bolinhas pronta), não de 2.560 desenhos. Redesenha
 // só quando as cores da grade mudam de verdade, no máximo a 30 quadros/s, e para com a janela escondida ou o mixer na
 // frente. Importante: a janela do Alado fica fora da imagem capturada, mas o Windows ainda acusa "quadro novo" quando
@@ -14,11 +14,7 @@
 import { CANVAS_W, CANVAS_H } from './canvas.js';
 
 const FRAME_MS = 1000 / 30;
-// densidade da grade escolhida na aba (abaixo da Taxa de captura), da mais baixa à mais alta; todas em 16:10,
-// a mesma proporção da tela do layout. 'high' (64×40) era a grade fixa até a v2.10 e continua o padrão.
-export const DOT_DENSITIES = { low: [24, 15], medium: [40, 25], high: [64, 40], max: [96, 60] };
-export const DEFAULT_DENSITY = 'high';
-const gridSize = d => DOT_DENSITIES[d] || DOT_DENSITIES[DEFAULT_DENSITY];
+const COLS = 64, ROWS = 40; // grade de pontos, em 16:10 como a tela do layout
 const SCREEN = { x: 0.06, y: 0.07, w: 0.88, h: 0.86 }; // monitor dentro do palco; a sobra é a "parede" do brilho
 const COLORS = {
   wall: '#05070A', bezel: '#121620', bezelLine: 'rgba(255,255,255,0.07)', screen: '#07090D',
@@ -36,11 +32,10 @@ const mk = (w, h) => Object.assign(document.createElement('canvas'), { width: w,
  * getState() → { on, frame: ScreenFrame | null, regions: [{ key, name, pts: [[x, y]] }] | null, showDevices }.
  * hidden(): true quando outra camada cobre a prévia (não desenha). Devolve { refresh, dispose }.
  */
-export function createLedPreview(canvas, { getState, hidden = () => false, density = DEFAULT_DENSITY }) {
+export function createLedPreview(canvas, { getState, hidden = () => false }) {
   const ctx = canvas.getContext('2d');
-  let [COLS, ROWS] = gridSize(density);
-  let grid = mk(COLS, ROWS), gctx = grid.getContext('2d', { willReadFrequently: true });
-  let glow = mk(COLS + GLOW_M * 2, ROWS + GLOW_M * 2), wctx = glow.getContext('2d');
+  const grid = mk(COLS, ROWS), gctx = grid.getContext('2d', { willReadFrequently: true });
+  const glow = mk(COLS + GLOW_M * 2, ROWS + GLOW_M * 2), wctx = glow.getContext('2d');
   let outlines = null, outlinesKey = null; // contornos e nomes dos dispositivos já desenhados (refeitos só quando mudam)
   let layer = mk(1, 1), lctx = layer.getContext('2d'), mask = mk(1, 1);
   let drawnKey = null, drawnRegions = null, last = 0, raf = 0, disposed = false;
@@ -177,8 +172,7 @@ export function createLedPreview(canvas, { getState, hidden = () => false, densi
     const out = mk(W, H), o = out.getContext('2d');
     const tmp = mk(W, H), t = tmp.getContext('2d');
     const full = mk(W, H), f = full.getContext('2d');
-    // o contorno segue o espaçamento dos LEDs, não a densidade dos pontos: mede sempre pela grade padrão
-    const [dc, dr] = gridSize(DEFAULT_DENSITY), cw = r.w / dc, ch = r.h / dr, rad = Math.max(cw, ch) * 0.75;
+    const cw = r.w / COLS, ch = r.h / ROWS, rad = Math.max(cw, ch) * 0.75;
     const lw = Math.max(1.5, W / 520);
     const font = Math.max(10, Math.round(W / 70));
     const labels = [];
@@ -258,16 +252,6 @@ export function createLedPreview(canvas, { getState, hidden = () => false, densi
   return {
     /** Força um redesenho no próximo quadro (ligou/desligou, trocou de modo, ajuste mudou). */
     refresh() { drawnKey = null; },
-    /** Troca a densidade da grade de pontos ('low' | 'medium' | 'high' | 'max'): refaz grade, brilho e máscara. */
-    setDensity(d) {
-      const [c, r] = gridSize(d);
-      if (c === COLS && r === ROWS) return;
-      COLS = c; ROWS = r;
-      grid = mk(COLS, ROWS); gctx = grid.getContext('2d', { willReadFrequently: true });
-      glow = mk(COLS + GLOW_M * 2, ROWS + GLOW_M * 2); wctx = glow.getContext('2d');
-      prevGrid = null; gridFrame = null; gridV = -1; outlines = null; // tudo que dependia do tamanho antigo
-      rebuild(); drawnKey = null;
-    },
     dispose() { disposed = true; cancelAnimationFrame(raf); ro.disconnect(); }
   };
 }

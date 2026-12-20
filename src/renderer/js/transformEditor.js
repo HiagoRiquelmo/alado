@@ -13,7 +13,7 @@ import { DEFAULT_TRANSFORM, MIN_S, MAX_S, cleanTransform, transformCss } from '.
  * Primeiro quadro de um vídeo num canvas (avisa com 'load' ou 'error', como uma imagem). O vídeo é solto logo depois:
  * parado na prévia, um 4K segurava ~350 MB na memória.
  */
-function firstFrame(src) {
+export function firstFrame(src) {
   const canvas = h('canvas', { class: 'te-media' });
   const video = h('video', { muted: true, preload: 'auto', playsInline: true });
   const done = type => {
@@ -36,10 +36,11 @@ function firstFrame(src) {
  * opts: { aspect (largura/altura da tela), round (tela redonda do cooler), fit, value, filter,
  *         onCommit(ajuste) — chamado ao soltar o mouse / terminar de mexer (é quando grava),
  *         top — controles extras acima de "Esticar largura" (o Brilho da tela do cooler),
+ *         onCrop() — botão "Escolher recorte" (cropDialog.js), só com imagem escolhida,
  *         onMediaSize(largura, altura) — tamanho real da mídia, quando ela carrega (conversão do antigo ajuste à tela) }
  * Devolve { el, setMedia(url, isVideo), setFit(fit), setValue(ajuste), setFilter(css), setAspect(a) }.
  */
-export function transformEditor({ aspect = 16 / 9, round: roundScreen = false, fit = 'cover', value, filter = '', onCommit, top = null, onMediaSize }) {
+export function transformEditor({ aspect = 16 / 9, round: roundScreen = false, fit = 'cover', value, filter = '', onCommit, top = null, onMediaSize, onCrop }) {
   let cur = cleanTransform(value), media = null, url = null;
   const empty = h('span', { class: 'dim te-empty' }, t('transform.noImage'));
   const clip = h('div', { class: 'te-clip' }, empty);
@@ -53,12 +54,14 @@ export function transformEditor({ aspect = 16 / 9, round: roundScreen = false, f
   const sy = slider({ min: 20, max: 400, value: Math.round(cur.sy * 100), suffix: '%', onInput: v => live({ sy: v / 100 }), onChange: () => commit() });
   const rot = slider({ min: -180, max: 180, value: Math.round(cur.rot), suffix: '°', onInput: v => live({ rot: v }), onChange: () => commit() });
   const row = (label, ctl, hint) => h('div', { class: 'param', title: hint }, h('label', {}, label), ctl);
+  const cropBtn = onCrop && h('button', { class: 'btn sm primary', title: t('transform.cropHint'), onclick: () => onCrop() }, t('transform.crop'));
   const controls = h('div', { class: 'te-controls' },
     top,
     row(t('transform.stretchX'), sx, t('transform.stretchXHint')),
     row(t('transform.stretchY'), sy, t('transform.stretchYHint')),
     row(t('transform.rotate'), rot, t('transform.rotateHint')),
     h('div', { class: 'te-buttons' },
+      cropBtn,
       h('button', { class: 'btn sm', title: t('transform.rotate90Hint'), onclick: () => { live({ rot: Math.round(cur.rot / 90) * 90 + 90 }); commit(); } }, ico('refresh'), t('transform.rotate90')),
       h('button', { class: 'btn sm', title: t('transform.centerHint'), onclick: () => { live({ x: 0, y: 0 }); commit(); } }, t('transform.center')),
       h('button', { class: 'btn sm', title: t('transform.resetHint'), onclick: () => { live({ ...DEFAULT_TRANSFORM }); commit(); } }, ico('undo'), t('transform.reset'))));
@@ -129,6 +132,7 @@ export function transformEditor({ aspect = 16 / 9, round: roundScreen = false, f
   function setMedia(u, isVideo) {
     if (u === url && media) return;
     url = u;
+    if (cropBtn) cropBtn.disabled = !u;
     if (!u) { media = null; clip.replaceChildren(empty); stage.classList.add('empty'); return; }
     media = isVideo ? firstFrame(u)
       : h('img', { src: u, alt: t('transform.chosenImage'), class: 'te-media', draggable: false });

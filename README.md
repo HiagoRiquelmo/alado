@@ -33,7 +33,7 @@ Sem conta, sem nuvem e sem telemetria: tudo fica no seu PC (`%APPDATA%\Alado`).
 
 ## Instalar
 
-1. Baixe o `Alado-Setup-v2.19.3.exe` em [Releases](../../releases/latest) e rode.
+1. Baixe o `Alado-Setup-v2.19.5.exe` em [Releases](../../releases/latest) e rode.
 2. Feche SignalRGB, iCUE, Armoury Crate, MSI Center (Mystic Light), ASRock Polychrome, ZEUS CAST e OpenRGB antes de abrir.
 3. O executável não é assinado: se o SmartScreen avisar, clique em **Mais informações → Executar assim mesmo**.
 
