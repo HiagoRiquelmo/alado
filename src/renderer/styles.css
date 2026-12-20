@@ -1302,6 +1302,9 @@ html[data-ui="branco"] .wp-mem-tip { color: #8A5A00; }
 .starter-info { width: min(460px, 80vw); display: flex; flex-direction: column; gap: 12px; }
 .starter-info .si-frame { aspect-ratio: 16 / 10; border-radius: 16px; overflow: hidden; background: var(--bg2); display: flex; align-items: center; justify-content: center; }
 .starter-info .si-media { width: 100%; height: 100%; object-fit: cover; background: center/cover no-repeat; display: block; }
+/* vídeo: dois elementos, um sobre o outro (wallpaper/loopVideo.mjs) */
+.starter-info .si-frame { position: relative; }
+.starter-info video.si-media { position: absolute; inset: 0; }
 .starter-info .si-desc { margin: 0; line-height: 1.5; color: #E5E7EB; }
 .starter-info .si-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; font-size: 13px; }
 .starter-info .si-row { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--hair); }

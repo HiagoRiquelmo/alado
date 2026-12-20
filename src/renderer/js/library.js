@@ -2,6 +2,7 @@
 // miniaturas paradas, tamanho em texto, importação e exclusão com aviso de uso.
 import { h, toast, confirmDialog, prompt, modal, moreButton, searchBox, requiredName, emptyState, matches, icon as ico } from './ui.js';
 import { t, fmtNumber } from './i18n.js';
+import { loopVideo } from '../../wallpaper/loopVideo.mjs';
 
 /** "230 MB", "1,2 GB" no formato do idioma. */
 export function fmtBytes(n) {
@@ -92,12 +93,13 @@ function starterInfo(item) {
   const dims = h('span', {}, '…');
   const dur = h('span', {});
   const setDims = (w, hh) => { dims.textContent = w && hh ? `${w} × ${hh} px` : '—'; };
-  let media;
+  let media, video = null;
   if (item.kind === 'video' && item.url) {
-    media = h('video', { class: 'si-media', src: item.url, muted: true, autoplay: true, loop: true, playsinline: true,
-      onloadedmetadata: e => { const v = e.target; setDims(v.videoWidth, v.videoHeight);
-        if (isFinite(v.duration)) dur.textContent = `${Math.round(v.duration)} s`; } });
-    media.muted = true; // o atributo sozinho não basta para o autoplay em todo Chromium
+    video = loopVideo(item.url); // dois <video> que se revezam: a virada do loop não trava
+    media = video.els;
+    for (const v of media) v.className = 'si-media';
+    media[0].addEventListener('loadedmetadata', e => { const v = e.target; setDims(v.videoWidth, v.videoHeight);
+      if (isFinite(v.duration)) dur.textContent = `${Math.round(v.duration)} s`; }, { once: true });
   } else if (item.url) {
     media = h('img', { class: 'si-media', src: item.url, alt: item.name, onload: e => setDims(e.target.naturalWidth, e.target.naturalHeight), onerror: () => setDims() });
   } else {
@@ -120,7 +122,7 @@ function starterInfo(item) {
     { label: t('discover.install'), primary: true, value: () => true }
   ]);
   // o vídeo para de tocar (e solta o arquivo) assim que o popup fecha
-  return p.then(v => { if (media.tagName === 'VIDEO') { media.pause(); media.removeAttribute('src'); media.load(); } return !!v; });
+  return p.then(v => { video?.destroy(); return !!v; });
 }
 
 // "Animadas" junta GIFs/WebP animados e vídeos

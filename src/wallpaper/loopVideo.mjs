@@ -20,7 +20,10 @@ export function videoEnd(duration, lasts, step) {
   return b !== undefined && Math.abs(a - b) < 0.002 && duration - b > step * 3 ? b + step : duration;
 }
 
-/** { els, play(), pause() }. els[0] começa visível; quem chama põe os dois na página e aplica o mesmo estilo em ambos. */
+/**
+ * { els, play(), pause(), destroy() }. els[0] começa visível; quem chama põe os dois na página, um sobre o outro, e aplica
+ * o mesmo estilo em ambos. Usado pelo papel de parede e pela prévia da biblioteca (src/renderer/js/library.js).
+ */
 export function loopVideo(src) {
   const make = () => Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' });
   let cur = make(), next = make();
@@ -83,6 +86,12 @@ export function loopVideo(src) {
   return {
     els,
     play() { paused = false; start(cur); },
-    pause() { paused = true; cancelAnimationFrame(raf); cur.pause(); }
+    pause() { paused = true; cancelAnimationFrame(raf); cur.pause(); },
+    /** Para de vez e solta o arquivo. */
+    destroy() {
+      paused = true; cur = null;
+      cancelAnimationFrame(raf); clearTimeout(cleanTimer);
+      for (const v of els) { v.pause(); v.removeAttribute('src'); v.load(); }
+    }
   };
 }
