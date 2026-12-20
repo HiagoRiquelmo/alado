@@ -27,11 +27,16 @@ const ClientToScreen = user32.func('bool __stdcall ClientToScreen(intptr h, _Ino
 const GetClassNameW = user32.func('int __stdcall GetClassNameW(intptr h, _Out_ uint16_t *buf, int max)');
 const SystemParametersInfoW = user32.func('bool __stdcall SystemParametersInfoW(uint32 action, uint32 param, _Inout_ uint16_t *pv, uint32 ini)');
 const IsZoomed = user32.func('bool __stdcall IsZoomed(intptr h)');
+const IsIconic = user32.func('bool __stdcall IsIconic(intptr h)');
 const IsWindowVisible = user32.func('bool __stdcall IsWindowVisible(intptr h)');
 const GetWindowThreadProcessId = user32.func('uint32 __stdcall GetWindowThreadProcessId(intptr h, _Out_ uint32_t *pid)');
+const dwmapi = koffi.load('dwmapi.dll');
+const DwmGetWindowAttribute = dwmapi.func('long __stdcall DwmGetWindowAttribute(intptr h, uint32 attr, _Out_ int32_t *value, uint32 size)');
 const shell32 = koffi.load('shell32.dll');
 const SHQueryUserNotificationState = shell32.func('long __stdcall SHQueryUserNotificationState(_Out_ int32_t *state)');
 
+const GWL_EXSTYLE = -20, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x08000000;
+const DWMWA_CLOAKED = 14;
 const GWL_STYLE = -16, WS_CHILD = 0x40000000, WS_POPUP = 0x80000000;
 // bordas e barra de título: sobrando, o Windows reserva uma moldura invisível (~8 px) e o conteúdo não chega à borda
 const WS_FRAME = 0x00C00000 | 0x00040000 | 0x00080000 | 0x00020000 | 0x00010000; // CAPTION | THICKFRAME | SYSMENU | MINIMIZEBOX | MAXIMIZEBOX
@@ -118,34 +123,76 @@ function covers(win, rect) {
 
 const DESKTOP_CLASSES = new Set(['Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd']);
 
+/** O que coverage() precisa saber de uma janela, ou null se ela não tem retângulo. */
+function windowInfo(h) {
+  const r = new Int32Array(4);
+  if (!GetWindowRect(h, r)) return null;
+  return { rect: [...r], framed: (Number(GetWindowLongPtrW(h, GWL_STYLE)) & 0x00C00000) === 0x00C00000, zoomed: IsZoomed(h) }; // framed: WS_CAPTION
+}
+
 /**
- * Monitores que a janela em primeiro plano esconde por inteiro. `mode`:
+ * Índices dos monitores que uma janela esconde por inteiro (só conta, não consulta o Windows). `osFullscreen`: o
+ * Windows avisou que há um app em tela cheia; só vale para a janela da frente.
+ */
+function coverage({ rect: r, framed, zoomed }, monitors, mode, osFullscreen = false) {
+  const cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
+  const home = monitors.findIndex(m => cx >= m.x && cx < m.x + m.width && cy >= m.y && cy < m.y + m.height);
+  const out = [];
+  monitors.forEach((m, i) => {
+    const spans = r[0] <= m.x && r[1] <= m.y && r[2] >= m.x + m.width && r[3] >= m.y + m.height;
+    const fullscreen = spans && (!framed || osFullscreen) && !zoomed;
+    if (fullscreen || (mode !== 'window' && i === home && osFullscreen) || (mode === 'covered' && i === home && zoomed)) out.push(i);
+  });
+  return out;
+}
+
+/**
+ * Janela de trás que esconde mesmo o que está embaixo? Ficam de fora as minimizadas, as "camufladas" pelo Windows
+ * (outra área de trabalho virtual, app da Loja suspenso) e as camadas transparentes do tamanho da tela (sobreposições
+ * de placa de vídeo, gravadores): elas são visíveis para o Windows, mas não tapam nada.
+ */
+function hidesBelow(h) {
+  if (!IsWindowVisible(h) || IsIconic(h)) return false;
+  const ex = Number(GetWindowLongPtrW(h, GWL_EXSTYLE));
+  if (ex & (WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) return false;
+  if ((ex & WS_EX_LAYERED) && !IsZoomed(h)) return false;
+  const cloaked = [0];
+  return !(DwmGetWindowAttribute(h, DWMWA_CLOAKED, cloaked, 4) === 0 && cloaked[0]);
+}
+
+/**
+ * Monitores escondidos por inteiro. Olha todas as janelas, não só a da frente: com um vídeo em tela cheia ou um programa
+ * maximizado atrás, clicar numa janela pequena por cima não mostra a área de trabalho. `mode`:
  * - 'fullscreen': só jogo/vídeo em tela cheia (sem moldura, do tamanho exato do monitor, ou o Windows dizendo
  *   que há um app em tela cheia/Direct3D exclusivo);
  * - 'covered': também uma janela maximizada (no Windows 11 ela passa ~8 px das bordas — antes isso era confundido
  *   com tela cheia, e o papel de parede sumia atrás do navegador maximizado).
- * - 'window': só a própria janela da frente cobrindo o monitor, sem confiar no aviso de "tela cheia" do Windows, que
+ * - 'window': só a janela da frente, e só ela cobrindo o monitor, sem confiar no aviso de "tela cheia" do Windows, que
  *   pode ser de um programa em outro monitor.
  * A área de trabalho, a barra de tarefas e as janelas deste processo nunca contam.
  */
 function coveredMonitors(monitors, mode = 'fullscreen') {
   const covered = new Set();
-  const h = GetForegroundWindow();
-  if (!h || !IsWindowVisible(h) || DESKTOP_CLASSES.has(className(h))) return covered;
-  const pid = [0]; GetWindowThreadProcessId(h, pid);
-  if (pid[0] === process.pid) return covered;
-  const r = new Int32Array(4);
-  if (!GetWindowRect(h, r)) return covered;
-  const cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
-  const home = monitors.findIndex(m => cx >= m.x && cx < m.x + m.width && cy >= m.y && cy < m.y + m.height);
-  const framed = (Number(GetWindowLongPtrW(h, GWL_STYLE)) & 0x00C00000) === 0x00C00000; // WS_CAPTION
-  const state = [0];
-  const osFullscreen = SHQueryUserNotificationState(state) === 0 && (state[0] === 2 || state[0] === 3); // QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN
-  monitors.forEach((m, i) => {
-    const spans = r[0] <= m.x && r[1] <= m.y && r[2] >= m.x + m.width && r[3] >= m.y + m.height;
-    const fullscreen = spans && (!framed || osFullscreen) && !IsZoomed(h);
-    if (fullscreen || (mode !== 'window' && i === home && osFullscreen) || (mode === 'covered' && i === home && IsZoomed(h))) covered.add(i);
-  });
+  const pidOf = h => { const pid = [0]; GetWindowThreadProcessId(h, pid); return pid[0]; };
+  const front = GetForegroundWindow();
+  if (front && IsWindowVisible(front) && !DESKTOP_CLASSES.has(className(front)) && pidOf(front) !== process.pid) {
+    const state = [0];
+    const osFullscreen = SHQueryUserNotificationState(state) === 0 && (state[0] === 2 || state[0] === 3); // QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN
+    const info = windowInfo(front);
+    if (info) for (const i of coverage(info, monitors, mode, osFullscreen)) covered.add(i);
+  }
+  if (mode === 'window' || covered.size === monitors.length) return covered;
+  // as outras, de cima para baixo; para quando não falta nenhum monitor
+  EnumWindows(h => {
+    if (h === front || !IsWindowVisible(h)) return true;
+    const cls = className(h);
+    // "Mostrar área de trabalho" (Win+D) sobe a área de trabalho: o que está abaixo dela não esconde nada
+    if (cls === 'Progman' || (cls === 'WorkerW' && FindWindowExW(h, 0, 'SHELLDLL_DefView', null))) return false;
+    if (DESKTOP_CLASSES.has(cls) || !hidesBelow(h) || pidOf(h) === process.pid) return true;
+    const info = windowInfo(h);
+    if (info) for (const i of coverage(info, monitors, mode)) covered.add(i);
+    return covered.size < monitors.length;
+  }, 0);
   return covered;
 }
 
@@ -156,4 +203,4 @@ function refreshWallpaper() {
   SystemParametersInfoW(0x14, 0, buf, 0x2);                     // SPI_SETDESKWALLPAPER, SPIF_SENDCHANGE
 }
 
-module.exports = { attach, place, covers, coveredMonitors, onForegroundChange, refreshWallpaper };
+module.exports = { attach, place, covers, coverage, coveredMonitors, onForegroundChange, refreshWallpaper };

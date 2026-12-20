@@ -3,7 +3,7 @@
 // pesar no processador), uma janela por monitor pendurada atrás dos ícones. O app principal inicia este
 // processo com --alado-wallpaper=<config em base64> e o encerra apagando o arquivo de controle
 // (cfg.runFile) — um app Electron no Windows não tem entrada padrão utilizável. Também sai se o app cair.
-// Pausa sozinho quando um jogo ou vídeo em tela cheia está na frente.
+// Pausa sozinho quando um jogo ou vídeo em tela cheia esconde a área de trabalho, mesmo com outra janela por cima.
 const { app, BrowserWindow, screen, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
