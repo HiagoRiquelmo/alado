@@ -1,0 +1,8 @@
+// CPU de cada thread do app novo com o Ambiente da Tela ligado.
+import { spawn, execFileSync } from 'child_process'; import path from 'path'; import { open } from '../janela/par.mjs'; import { sleep } from '../janela/cdp.mjs';
+const ID = 'builtin:Basicos/Ambiente da Tela.html', { procs, pages, kill } = await open({ only: 'rust', hidden: false, extra: { activeEffect: ID } });
+const C = `Add-Type 'using System;using System.Runtime.InteropServices;public class T{[DllImport("kernel32")]static extern IntPtr OpenThread(uint a,bool b,uint i);[DllImport("kernel32")]static extern int GetThreadDescription(IntPtr h,out IntPtr p);public static string N(int i){IntPtr p;GetThreadDescription(OpenThread(0x800,false,(uint)i),out p);return Marshal.PtrToStringUni(p);}}';$g={$h=@{};(Get-Process -Id ${procs[1].pid}).Threads|%{$h[$_.Id]=$_.TotalProcessorTime.TotalMilliseconds};$h};$a=&$g;Start-Sleep 8;$b=&$g;$b.Keys|%{$d=($b[$_]-$a[$_])/80;if($d -gt 0.1){'{0,-22} {1:N2}%' -f [T]::N($_),$d}}`;
+try { await sleep(5000); spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(import.meta.dirname, 'movimento.ps1'), '-Mover', '14', '-Parar', '0']); await sleep(1500);
+  await pages[1].ev(`window.__n=0;const o=CanvasRenderingContext2D.prototype.putImageData;CanvasRenderingContext2D.prototype.putImageData=function(...a){__n++;return o.apply(this,a)};window.__t=performance.now();0`);
+  console.log(execFileSync('powershell', ['-NoProfile', '-Command', C]).toString()); console.log('quadros/s na página', await pages[1].ev('(__n/(performance.now()-__t)*1000).toFixed(1)'));
+} finally { kill(); } process.exit(0);

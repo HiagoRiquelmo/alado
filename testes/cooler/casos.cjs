@@ -1,0 +1,21 @@
+// Situações para a tela simulada. Cada uma: cfg (o que a "tela" e o "Windows" fazem) e ops (o que o app pede).
+const S = { ports: [['COM3', 'VID_1B80&PID_B547']], hid: [], open: {}, bad: {}, pnp: '', hello: '{"attribute":["Status"],"version":{"firmware":"V1.2.7","hardware":"H1","app":""}}' };
+const F = [['status', true], ['ready'], ['frame', 5000], ['frame', 0x5b5a], ['frame', 1024], ['brightness', 33.5], ['brightness', 250], ['two', 3000], ['close'], ['ready'], ['frame', 10], ['close']];
+const c = { tudo: [{}, F], vazio: [{ ports: [] }, [['status', true], ['ready'], ['frame', 10], ['status', false], ['close']]] };
+for (const m of ['VID_1B80&PID_B53D', 'VID_1B80&PID_B53B', 'VID_1D6B&PID_0111', 'VID_9999&PID_0001']) c['serial ' + m] = [{ ports: [['COM7', m]] }, F];
+for (const [v, p] of [[0x1B80, 0xB547], [0x1B80, 0xB53B], [0x1D6B, 0x0111]]) c[`hid ${p}`] = [{ ports: [], hid: [[v, p, 'hid-a'], [v, p, 'hid-b']] }, F];
+c['hid ocupado'] = [{ ports: [], hid: [[0x1B80, 0xB547, 'hid-a']], hidOpen: 'cannot open device with path hid-a' }, F];
+c['hid falha escrita'] = [{ ports: [], hid: [[0x1B80, 0xB547, 'hid-a']], hidFail: 14 }, F];
+for (const e of [5, 2, 87, 31]) c['abrir ' + e] = [{ open: { COM3: e } }, [['status', true], ['status', false], ['frame', 100], ['close']]];
+c['duas portas, a primeira ocupada'] = [{ ports: [['COM3', 'VID_1B80&PID_B547'], ['COM4', 'VID_1B80&PID_B53D']], open: { COM3: 5 } }, F];
+c['duas portas, as duas falham'] = [{ ports: [['COM3', 'VID_1B80&PID_B547'], ['COM4', 'VID_1B80&PID_B53D']], open: { COM3: 5, COM4: 2 } }, [['status', true]]];
+for (const cmd of ['power', 'conn', 'timeout', 'realtimeDisplay', 'brightness']) for (const b of ['500', 'checksum', 'short', 'nostatus', 'silent']) c[`${cmd} ${b}`] = [{ bad: { [cmd]: b } }, [['status', true], ['frame', 2000], ['close']]];
+for (const b of ['500', 'checksum', 'short', 'nostatus', 'none', 'half', 'double']) c['imagem ' + b] = [{ image: b }, [['status', true], ['frame', 2000], ['frame', 3000], ['status', true], ['close']]];
+for (const n of [1, 3, 6, 9]) c['escrita curta ' + n] = [{ shortAt: n }, [['status', true], ['frame', 4000], ['status', true], ['frame', 4000], ['close']]];
+for (const h of ['{}', 'null', 'lixo', '{"version":null}', '{"version":{"firmware":5,"app":"A é"}}', '']) c['conn ' + h] = [{ hello: h }, [['status', true], ['close']]];
+c['conn com moldura no meio'] = [{ hello: '{"version":{"firmware":"Z[Z[","hardware":"[Z"}}' }, F];
+c['aos pedaços'] = [{ slice: 3 }, F]; c['lixo antes'] = [{ junk: '0102035b' }, F];
+for (const [n, p] of [['erro', 'Error|Dispositivo USB|USB\\VID_0000&PID_0001\\1'], ['incompatível', 'OK|Gamdias X|USB\\VID_1B80&PID_1234\\7'], ['genérico', 'OK|Hub|USB\\VID_1D6B&PID_0111\\7'], ['ok e erro', 'OK|A|USB\\VID_1B80&PID_1\\7\r\nUnknown|B|USB\\VID_1B80&PID_2\\8']]) c['usb ' + n] = [{ ports: [], pnp: p }, [['status', true], ['status', false]]];
+c['desligado'] = [{}, [['status', false], ['close'], ['status', false]]];
+for (const l of ['en', 'es']) c['idioma ' + l] = [{ lang: l, bad: { conn: '404' } }, [['status', true]]];
+require('fs').writeFileSync(process.argv[2], JSON.stringify(Object.entries(c).map(([name, [cfg, ops]]) => ({ name, cfg: { ...S, ...cfg }, ops }))));

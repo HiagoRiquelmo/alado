@@ -1,0 +1,26 @@
+[package]
+name = "alado"
+version = "2.19.7"
+edition = "2021"
+default-run = "alado"
+[lib]
+name = "alado"
+[features]
+queda = [] # só para teste: derruba o motor nas duas primeiras vezes, para conferir se ele recomeça
+tela-falsa = [] # só para teste: um watercooler simulado grava em ALADO_TELA os quadros que recebe; a tela real nunca é aberta
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha1 = "0.10"
+sha2 = "0.10"
+miniz_oxide = "0.8"
+rquickjs = "0.15.0"
+webview2-com = "0.39.1"
+[build-dependencies]
+cc = "1"
+[dependencies.windows]
+version = "0.62.2"
+features = ["Win32_Devices_Communication", "Win32_Graphics_Dwm", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Power", "Win32_System_RemoteDesktop", "Win32_System_SystemInformation", "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell_Common", "Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Media_Audio", "Win32_Media_MediaFoundation", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Direct3D10", "Win32_System_Variant", "Win32_Media_Multimedia", "Win32_Media_KernelStreaming", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_Graphics_Imaging", "Win32_Security", "Win32_Security_Cryptography", "Win32_Networking_WinHttp", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_IO", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Com_StructuredStorage", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"]
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

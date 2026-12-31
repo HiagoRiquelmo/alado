@@ -1,0 +1,3 @@
+# O programa leva dentro dele a biblioteca do Visual C++: num PC sem ela instalada, ele abre do mesmo jeito.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

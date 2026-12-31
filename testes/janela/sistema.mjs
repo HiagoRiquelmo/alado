@@ -1,0 +1,16 @@
+// Avisos do Windows mandados à janela de teste (suspender, voltar, desbloquear, aparelho USB, desligar) e queda do motor.
+// node sistema.mjs avisos | queda   (queda: precisa do app compilado com --features queda, em ALADO_EXE)
+import fs from 'fs'; import { execFileSync, spawn } from 'child_process'; import { profile, PORTAS, S } from './par.mjs'; import { connect, sleep } from './cdp.mjs'; import path from 'path';
+const queda = process.argv[2] === 'queda', exe = process.env.ALADO_EXE || path.join(S, 'alvo/release/alado.exe'), P = profile('sistema');
+const p = spawn(exe, [`--profile=${P}`, '--no-hardware'], { stdio: 'ignore', env: { ...process.env, ALADO_UI: path.resolve(import.meta.dirname, '../../ui'), ALADO_DEPURAR: String(PORTAS[1]) } });
+const post = (m, w) => execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type 'using System;using System.Text;using System.Runtime.InteropServices;public class K{public delegate bool E(IntPtr h,IntPtr l);[DllImport("user32.dll")]public static extern bool EnumWindows(E e,IntPtr l);[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern int GetClassName(IntPtr h,StringBuilder s,int n);[DllImport("user32.dll")]public static extern IntPtr SendMessage(IntPtr h,uint m,IntPtr w,IntPtr l);public static int Go(uint id,uint m,int w){int n=0;EnumWindows((h,l)=>{uint q;GetWindowThreadProcessId(h,out q);var s=new StringBuilder(99);GetClassName(h,s,99);if(q==id&&s.ToString().StartsWith("Alado_")){SendMessage(h,m,(IntPtr)w,IntPtr.Zero);n++;}return true;},IntPtr.Zero);return n;}}'; [K]::Go(${p.pid},${m},${w})`], { encoding: 'utf8' }).trim();
+const log = () => fs.readFileSync(path.join(P, 'data/logs/alado.log'), 'utf8').split('\n').map(l => l.replace(/^\[[^\]]*T([\d:.]+)Z\]/, '$1')).filter(Boolean);
+try {
+  const c = await connect(PORTAS[1], 40); await c.ev(`window.__m=[];api.engine.on(m=>{if(m.type!=='log')__m.push([Math.round(performance.now()),m.type,typeof m.payload==='string'?m.payload:Array.isArray(m.payload)?m.payload.length+' aparelhos':m.payload?.id])});0`).catch(e => console.log(String(e)));
+  await sleep(3000); const est = async n => { const r = await c.ev(`(async()=>{const d=(await api.engine.snapshot()).find(m=>m.type==='devices');return JSON.stringify({aparelhos:d?.payload?.length??null,m:__m.splice(0)})})()`); console.log(n, r); };
+  await est('início');
+  if (queda) { for (let i = 0; i < 6; i++) { await sleep(5000); await est(`${(i + 1) * 5 + 3} s`); } }
+  else for (const [n, m, w] of [['suspender', 0x218, 4], ['voltar', 0x218, 18], ['bloquear', 0x2B1, 7], ['desbloquear', 0x2B1, 8], ['usb', 0x219, 7], ['perguntar se pode desligar', 0x11, 0], ['desligar cancelado', 0x16, 0]]) { console.log(n, '→ janelas', post(m, w)); await sleep(n === 'usb' ? 3000 : 1500); await est('  '); }
+  if (!queda) { await c.ev(`api.store.set('ui.testeDesligar',7);0`); const t = Date.now(); post(0x16, 1); console.log('desligar: respondeu em', Date.now() - t, 'ms (inclui abrir o PowerShell); ajuste salvo:', JSON.parse(fs.readFileSync(path.join(P, 'data/config.json'), 'utf8')).ui?.testeDesligar === 7); }
+  console.log(log().slice(-14).join('\n').slice(0, 2500));
+} finally { p.kill(); } process.exit(0);
