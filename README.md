@@ -22,15 +22,6 @@ Iluminação RGB open source para Windows 10/11.
 
 Sem conta, sem nuvem e sem telemetria: tudo fica no seu PC (`%APPDATA%\Alado Rust`).
 
-## Aparelhos compatíveis
-
-- **Placas-mãe ASUS** com Aura USB
-- **Placas-mãe MSI** com Mystic Light USB: mais de 130 modelos, da B450 MAX e Z390 às B650, B850, X870, Z790 e Z890
-- **Placas-mãe ASRock** com Polychrome USB (a maioria desde 2020: Z490, B550, A520, Z690, B650, X670, B850, X870, Z890): aparecem sozinhas
-- **Placas-mãe ASRock** mais antigas, com Polychrome ou ASR LED no SMBus (séries 300 e 400 AM4 e 1151, como a B450 Pro4): ative em **Dispositivos → Memórias RGB e placas ASRock**
-- **Memórias** Corsair e as "compatíveis com Aura Sync" (controlador ENE)
-- **Placas de vídeo** NVIDIA e AMD, **teclados** Wooting, fitas **WLED**
-
 ## Instalar
 
 1. Baixe o `Alado-Rust-Setup-v2.19.7.exe` em [Releases](../../releases/latest) e rode. Há também uma versão portátil.
